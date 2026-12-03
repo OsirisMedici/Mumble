@@ -61,7 +61,9 @@ async function fixture() {
         return;
       case "get_app_settings":
       case "get_default_settings":
-        return { theme: "system" };
+        return { theme: "system", correction_learning_enabled: false };
+      case "set_correction_learning_enabled":
+        return;
       case "check_custom_sounds":
         return { start: false, stop: false };
       case "is_update_checks_locked":
@@ -135,6 +137,37 @@ try {
   assert.equal(counts.get_app_settings, 4);
   assert.equal(counts.get_available_microphones, 1);
   assert.equal(expectedErrors.length, 0);
+
+  // An unavailable native learner must roll the opt-in switch back, including
+  // native string errors wrapped by generated bindings. Success enables it.
+  const learning = await fixture();
+  await learning.store.getState().initialize();
+  assert.equal(
+    learning.store.getState().settings?.correction_learning_enabled,
+    false,
+  );
+  learning.controls.failure = "set_correction_learning_enabled";
+  learning.controls.nativeError = true;
+  await learning.store
+    .getState()
+    .updateSetting("correction_learning_enabled", true);
+  assert.equal(
+    learning.store.getState().settings?.correction_learning_enabled,
+    false,
+  );
+  assert.equal(
+    learning.store.getState().isUpdatingKey("correction_learning_enabled"),
+    false,
+  );
+  learning.controls.failure = "";
+  await learning.store
+    .getState()
+    .updateSetting("correction_learning_enabled", true);
+  assert.equal(
+    learning.store.getState().settings?.correction_learning_enabled,
+    true,
+  );
+  assert.equal(learning.counts.set_correction_learning_enabled, 2);
 
   // Either listener can fail before the other registration resolves. Rollback
   // must wait for and remove that late listener before permitting another init.

@@ -1,0 +1,488 @@
+{
+  "schema_version": 1,
+  "status": "proposed_acceptance_examples_not_runtime_results",
+  "language": "en",
+  "default_style": "words_zero_to_nine_digits_ten_plus_with_context_overrides",
+  "cases": [
+    {
+      "id": "english-001",
+      "category": "grammar",
+      "input": "I has two books",
+      "expected": "I have two books."
+    },
+    {
+      "id": "english-002",
+      "category": "grammar",
+      "input": "She work here",
+      "expected": "She works here."
+    },
+    {
+      "id": "english-003",
+      "category": "grammar",
+      "input": "They is ready",
+      "expected": "They are ready."
+    },
+    {
+      "id": "english-004",
+      "category": "grammar",
+      "input": "He did not went",
+      "expected": "He did not go."
+    },
+    {
+      "id": "english-005",
+      "category": "grammar",
+      "input": "She can speaks English",
+      "expected": "She can speak English."
+    },
+    {
+      "id": "english-006",
+      "category": "grammar",
+      "input": "I bought three pen",
+      "expected": "I bought three pens."
+    },
+    {
+      "id": "english-007",
+      "category": "grammar",
+      "input": "There is five people outside",
+      "expected": "There are five people outside."
+    },
+    {
+      "id": "english-008",
+      "category": "grammar",
+      "input": "She has send the file",
+      "expected": "She has sent the file."
+    },
+    {
+      "id": "english-009",
+      "category": "grammar",
+      "input": "Can you sending the file",
+      "expected": "Can you send the file?"
+    },
+    {
+      "id": "english-010",
+      "category": "grammar",
+      "input": "It took a hour",
+      "expected": "It took an hour."
+    },
+    {
+      "id": "english-011",
+      "category": "grammar",
+      "input": "She attends an university",
+      "expected": "She attends a university."
+    },
+    {
+      "id": "english-012",
+      "category": "punctuation",
+      "input": "i speak english",
+      "expected": "I speak English."
+    },
+    {
+      "id": "english-013",
+      "category": "punctuation",
+      "input": "are you coming tomorrow",
+      "expected": "Are you coming tomorrow?"
+    },
+    {
+      "id": "english-014",
+      "category": "punctuation",
+      "input": "we need pens notebooks and folders",
+      "expected": "We need pens, notebooks and folders."
+    },
+    {
+      "id": "english-015",
+      "category": "punctuation",
+      "input": "its ready",
+      "expected": "It's ready."
+    },
+    {
+      "id": "english-016",
+      "category": "punctuation",
+      "input": "the company changed its logo",
+      "expected": "The company changed its logo."
+    },
+    {
+      "id": "english-017",
+      "category": "prose_numbers",
+      "input": "I bought two books",
+      "expected": "I bought two books."
+    },
+    {
+      "id": "english-018",
+      "category": "prose_numbers",
+      "input": "We invited twenty five people",
+      "expected": "We invited 25 people."
+    },
+    {
+      "id": "english-019",
+      "category": "prose_numbers",
+      "input": "There were zero complaints",
+      "expected": "There were zero complaints."
+    },
+    {
+      "id": "english-020",
+      "category": "prose_numbers",
+      "input": "Twenty five people attended",
+      "expected": "Twenty-five people attended."
+    },
+    {
+      "id": "english-021",
+      "category": "prose_numbers",
+      "input": "This is the one I wanted",
+      "expected": "This is the one I wanted."
+    },
+    {
+      "id": "english-022",
+      "category": "prose_numbers",
+      "input": "One of them called",
+      "expected": "One of them called."
+    },
+    {
+      "id": "english-023",
+      "category": "prose_numbers",
+      "input": "You are the only one",
+      "expected": "You are the only one."
+    },
+    {
+      "id": "english-024",
+      "category": "prose_numbers",
+      "input": "One should check before sending",
+      "expected": "One should check before sending."
+    },
+    {
+      "id": "english-025",
+      "category": "prose_numbers",
+      "input": "Help one another",
+      "expected": "Help one another."
+    },
+    {
+      "id": "english-026",
+      "category": "prose_numbers",
+      "input": "Take one at a time",
+      "expected": "Take one at a time."
+    },
+    {
+      "id": "english-027",
+      "category": "prose_numbers",
+      "input": "Give me a minute or two",
+      "expected": "Give me a minute or two."
+    },
+    {
+      "id": "english-028",
+      "category": "prose_numbers",
+      "input": "I have told you a hundred times",
+      "expected": "I have told you a hundred times."
+    },
+    {
+      "id": "english-029",
+      "category": "prose_numbers",
+      "input": "Hundreds of people attended",
+      "expected": "Hundreds of people attended."
+    },
+    {
+      "id": "english-030",
+      "category": "prose_numbers",
+      "input": "We won the match",
+      "expected": "We won the match."
+    },
+    {
+      "id": "english-031",
+      "category": "prose_numbers",
+      "input": "Send it to me",
+      "expected": "Send it to me."
+    },
+    {
+      "id": "english-032",
+      "category": "prose_numbers",
+      "input": "This is for you",
+      "expected": "This is for you."
+    },
+    {
+      "id": "english-033",
+      "category": "structured_numbers",
+      "input": "The price is five hundred rupees",
+      "expected": "The price is ₹500."
+    },
+    {
+      "id": "english-034",
+      "category": "structured_numbers",
+      "input": "It costs twelve dollars and fifty cents",
+      "expected": "It costs $12.50."
+    },
+    {
+      "id": "english-035",
+      "category": "structured_numbers",
+      "input": "The discount is five percent",
+      "expected": "The discount is 5%."
+    },
+    {
+      "id": "english-036",
+      "category": "structured_numbers",
+      "input": "I need two kilograms",
+      "expected": "I need 2 kg."
+    },
+    {
+      "id": "english-037",
+      "category": "structured_numbers",
+      "input": "It is five kilometres away",
+      "expected": "It is 5 km away."
+    },
+    {
+      "id": "english-038",
+      "category": "structured_numbers",
+      "input": "The room is two metres by three metres",
+      "expected": "The room is 2 m × 3 m."
+    },
+    {
+      "id": "english-039",
+      "category": "structured_numbers",
+      "input": "It is twenty five degrees Celsius",
+      "expected": "It is 25°C."
+    },
+    {
+      "id": "english-040",
+      "category": "structured_numbers",
+      "input": "Set a timer for five minutes",
+      "expected": "Set a timer for 5 minutes."
+    },
+    {
+      "id": "english-041",
+      "category": "structured_numbers",
+      "input": "Meet me at five thirty PM",
+      "expected": "Meet me at 5:30 PM."
+    },
+    {
+      "id": "english-042",
+      "category": "structured_numbers",
+      "input": "She is five years old",
+      "expected": "She is 5 years old."
+    },
+    {
+      "id": "english-043",
+      "category": "structured_numbers",
+      "input": "The value is zero point five",
+      "expected": "The value is 0.5."
+    },
+    {
+      "id": "english-044",
+      "category": "structured_numbers",
+      "input": "It is minus three degrees Celsius",
+      "expected": "It is −3°C."
+    },
+    {
+      "id": "english-045",
+      "category": "structured_numbers",
+      "input": "We won three to one",
+      "expected": "We won 3–1."
+    },
+    {
+      "id": "english-046",
+      "category": "structured_numbers",
+      "input": "Read chapter two",
+      "expected": "Read Chapter 2."
+    },
+    {
+      "id": "english-047",
+      "category": "structured_numbers",
+      "input": "Turn to page five",
+      "expected": "Turn to page 5."
+    },
+    {
+      "id": "english-048",
+      "category": "structured_numbers",
+      "input": "Choose option one",
+      "expected": "Choose Option 1."
+    },
+    {
+      "id": "english-049",
+      "category": "structured_numbers",
+      "input": "The address is flat number four",
+      "expected": "The address is Flat No. 4."
+    },
+    {
+      "id": "english-050",
+      "category": "structured_numbers",
+      "input": "Two plus three equals five",
+      "expected": "2 + 3 = 5."
+    },
+    {
+      "id": "english-051",
+      "category": "special_numbers",
+      "input": "This is my first visit",
+      "expected": "This is my first visit."
+    },
+    {
+      "id": "english-052",
+      "category": "special_numbers",
+      "input": "My birthday is the fifth of November twenty twenty six",
+      "expected": "My birthday is 5 November 2026."
+    },
+    {
+      "id": "english-053",
+      "category": "special_numbers",
+      "input": "My OTP is zero zero seven four",
+      "expected": "My OTP is 0074."
+    },
+    {
+      "id": "english-054",
+      "category": "special_numbers",
+      "input": "Install version two point one",
+      "expected": "Install version 2.1."
+    },
+    {
+      "id": "english-055",
+      "category": "special_numbers",
+      "input": "Half the team is ready",
+      "expected": "Half the team is ready."
+    },
+    {
+      "id": "english-056",
+      "category": "special_numbers",
+      "input": "Add half a cup",
+      "expected": "Add ½ cup."
+    },
+    {
+      "id": "english-057",
+      "category": "special_numbers",
+      "input": "It weighs between five and ten kilograms",
+      "expected": "It weighs between 5 and 10 kg."
+    },
+    {
+      "id": "english-058",
+      "category": "special_numbers",
+      "input": "The cost is two lakh rupees",
+      "expected": "The cost is ₹2 lakh."
+    },
+    {
+      "id": "english-059",
+      "category": "special_numbers",
+      "input": "The value is one point five crore",
+      "expected": "The value is 1.5 crore."
+    },
+    {
+      "id": "english-060",
+      "category": "addresses",
+      "input": "Email alex attherate example dot com",
+      "expected": "Email alex@example.com."
+    },
+    {
+      "id": "english-061",
+      "category": "addresses",
+      "input": "Email alex at the rate example dot com",
+      "expected": "Email alex@example.com."
+    },
+    {
+      "id": "english-062",
+      "category": "addresses",
+      "input": "Email john dot smith at company dot co dot uk",
+      "expected": "Email john.smith@company.co.uk."
+    },
+    {
+      "id": "english-063",
+      "category": "addresses",
+      "input": "Email alex underscore work at example dot com",
+      "expected": "Email alex_work@example.com."
+    },
+    {
+      "id": "english-064",
+      "category": "addresses",
+      "input": "Email alex plus work at example dot com",
+      "expected": "Email alex+work@example.com."
+    },
+    {
+      "id": "english-065",
+      "category": "addresses",
+      "input": "Email one@example.com",
+      "expected": "Email one@example.com."
+    },
+    {
+      "id": "english-066",
+      "category": "addresses",
+      "input": "Meet me at the office",
+      "expected": "Meet me at the office."
+    },
+    {
+      "id": "english-067",
+      "category": "addresses",
+      "input": "The website is example dot com",
+      "expected": "The website is example.com."
+    },
+    {
+      "id": "english-068",
+      "category": "cleanup_and_meaning",
+      "input": "Um I will send it tomorrow",
+      "expected": "I will send it tomorrow."
+    },
+    {
+      "id": "english-069",
+      "category": "cleanup_and_meaning",
+      "input": "Please please send it",
+      "expected": "Please send it."
+    },
+    {
+      "id": "english-070",
+      "category": "cleanup_and_meaning",
+      "input": "This is very very important",
+      "expected": "This is very, very important."
+    },
+    {
+      "id": "english-071",
+      "category": "cleanup_and_meaning",
+      "input": "Send it on Monday sorry Tuesday",
+      "expected": "Send it on Tuesday."
+    },
+    {
+      "id": "english-072",
+      "category": "cleanup_and_meaning",
+      "input": "I might send it tomorrow",
+      "expected": "I might send it tomorrow."
+    },
+    {
+      "id": "english-073",
+      "category": "cleanup_and_meaning",
+      "input": "I do not approve the payment",
+      "expected": "I do not approve the payment."
+    },
+    {
+      "id": "english-074",
+      "category": "cleanup_and_meaning",
+      "input": "I think it costs about five hundred rupees",
+      "expected": "I think it costs about ₹500."
+    },
+    {
+      "id": "english-075",
+      "category": "cleanup_and_meaning",
+      "input": "Delete all files",
+      "expected": "Delete all files."
+    }
+  ],
+  "manual_review_cases": [
+    {
+      "input": "Meet me at five thirty",
+      "constraint": "Do not invent AM or PM."
+    },
+    {
+      "input": "The date is five eleven",
+      "constraint": "Do not invent a day/month order or year."
+    },
+    {
+      "input": "Email alex at example",
+      "constraint": "Do not invent a missing .com or other domain suffix."
+    },
+    {
+      "input": "The phrase new paragraph is confusing",
+      "constraint": "Preserve the discussed words instead of inserting a paragraph break."
+    },
+    {
+      "input": "Write twenty five in words",
+      "constraint": "If this is an explicit formatting command, produce twenty-five; if quoted or discussed, preserve it as content."
+    },
+    {
+      "input": "The PIN is zero one zero two",
+      "constraint": "Preserve leading zeros and all digits; never store the PIN in test logs from real use."
+    },
+    {
+      "input": "A quoted dialect sentence",
+      "constraint": "Preserve intentional dialect inside a quotation."
+    }
+  ]
+}

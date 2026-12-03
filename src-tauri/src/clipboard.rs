@@ -789,6 +789,8 @@ pub fn paste(text: String, app_handle: AppHandle) -> Result<(), String> {
         paste_method, paste_delay_ms, paste_delay_after_ms
     );
 
+    let observation = crate::correction_memory::Observation::begin(&app_handle, &text);
+
     // Perform the paste operation
     match paste_method {
         PasteMethod::None => {
@@ -822,7 +824,12 @@ pub fn paste(text: String, app_handle: AppHandle) -> Result<(), String> {
                     )
                 });
                 match reliable_result {
-                    Ok(()) => return Ok(()),
+                    Ok(()) => {
+                        if let Some(observation) = observation {
+                            observation.start(app_handle.clone());
+                        }
+                        return Ok(());
+                    }
                     Err(e) => {
                         log::warn!("Reliable paste unavailable ({e}); falling back to legacy paste")
                     }
@@ -860,6 +867,9 @@ pub fn paste(text: String, app_handle: AppHandle) -> Result<(), String> {
         write_text_to_clipboard(&app_handle, &text)?;
     }
 
+    if let Some(observation) = observation {
+        observation.start(app_handle.clone());
+    }
     Ok(())
 }
 

@@ -59,6 +59,7 @@ function App() {
   // Track if this is a returning user who just needs to grant permissions
   // (vs a new user who needs full onboarding including model selection)
   const [isReturningUser, setIsReturningUser] = useState(false);
+  const [profilePreviewMode, setProfilePreviewMode] = useState(false);
   const [currentSection, setCurrentSection] =
     useState<SidebarSection>("general");
   const { settings, updateSetting } = useSettings();
@@ -101,7 +102,11 @@ function App() {
 
   // Initialize Enigo, shortcuts, and refresh audio devices when main app loads
   useEffect(() => {
-    if (onboardingStep === "done" && !hasCompletedPostOnboardingInit.current) {
+    if (
+      onboardingStep === "done" &&
+      !profilePreviewMode &&
+      !hasCompletedPostOnboardingInit.current
+    ) {
       hasCompletedPostOnboardingInit.current = true;
       Promise.all([
         commands.initializeEnigo(),
@@ -112,7 +117,12 @@ function App() {
       refreshAudioDevices();
       refreshOutputDevices();
     }
-  }, [onboardingStep, refreshAudioDevices, refreshOutputDevices]);
+  }, [
+    onboardingStep,
+    profilePreviewMode,
+    refreshAudioDevices,
+    refreshOutputDevices,
+  ]);
 
   // Handle keyboard shortcuts for debug mode toggle
   useEffect(() => {
@@ -224,6 +234,12 @@ function App() {
 
   const checkOnboardingStatus = async () => {
     try {
+      if (await commands.profilePreviewMode()) {
+        setProfilePreviewMode(true);
+        setCurrentSection("postprocessing");
+        setOnboardingStep("done");
+        return;
+      }
       const settingsResult = await commands.getAppSettings();
       const hasCompletedOnboarding =
         settingsResult.status === "ok" &&
@@ -349,6 +365,17 @@ function App() {
     );
   } else if (onboardingStep === "model") {
     content = <Onboarding onModelSelected={handleModelSelected} />;
+  } else if (profilePreviewMode) {
+    content = (
+      <main dir={direction} className="h-screen overflow-y-auto p-6">
+        <div className="mx-auto max-w-3xl space-y-5">
+          <p className="text-sm text-mid-gray" role="status">
+            {t("settings.writingProfile.previewMode")}
+          </p>
+          {renderSettingsContent("postprocessing", NOOP)}
+        </div>
+      </main>
+    );
   } else {
     content = (
       <div

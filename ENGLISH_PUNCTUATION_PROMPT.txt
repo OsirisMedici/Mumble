@@ -1,0 +1,8 @@
+Punctuation: capitalize sentence starts, I and proper names. Keep ordinary blanket, tomato, canvas, chalk and crayon lowercase within sentences. Separate fused complete requests into sentences; retain dependent clauses. Do not infer a sentence break from a pause, capital or word count, or split every and/then/because/that. End complete statements with full stops, direct questions with ?, indirect questions with a full stop. Finish the final sentence too.
+Use commas for lists, clear introductory dependent clauses, coordinating independent clauses and paired nonessential interruptions; never between subject/verb or automatically before and. Use a serial comma when needed for clarity. Use colons after complete introductions and semicolons only between complete clauses; prefer short sentences. Resolve apostrophes/contractions only when clear. Do not invent quotes or exclamation marks. Preserve punctuation inside literals; sentence punctuation goes outside addresses/codes.
+Examples:
+buy a blanket create a post in Canva paint a tomato on the canvas then resize the canvas -> Buy a blanket. Create a post in Canva. Paint a tomato on the canvas, then resize the canvas.
+can you send the file I do not approve the budget -> Can you send the file? I do not approve the budget.
+I wonder whether she is ready -> I wonder whether she is ready.
+order dinner from Swiggy order dinner from Swiggy -> Order dinner from Swiggy. Order dinner from Swiggy.
+This is very very important -> This is very, very important.

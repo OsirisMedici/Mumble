@@ -25,6 +25,9 @@ use tauri::{AppHandle, Emitter};
 
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(5);
+// Local writing models may need to load and read the shared English rules.
+// Keep the legacy cleanup deadline unchanged; the opt-in trial is bounded too.
+const PROFILE_CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 static APPLE_CLEANUP_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
@@ -39,6 +42,7 @@ struct RecordingErrorEvent {
 struct FinishGuard(AppHandle, Arc<TranscriptionManager>);
 impl Drop for FinishGuard {
     fn drop(&mut self) {
+        crate::live_cleanup::cancel(&self.0);
         self.1.maybe_unload_immediately("transcription session");
         if let Some(c) = self.0.try_state::<TranscriptionCoordinator>() {
             c.notify_processing_finished();
@@ -149,28 +153,7 @@ async fn post_process_transcription(settings: &AppSettings, transcription: &str)
         return None;
     }
 
-    let selected_prompt_id = match &settings.post_process_selected_prompt_id {
-        Some(id) => id.clone(),
-        None => {
-            debug!("Post-processing skipped because no prompt is selected");
-            return None;
-        }
-    };
-
-    let prompt = match settings
-        .post_process_prompts
-        .iter()
-        .find(|prompt| prompt.id == selected_prompt_id)
-    {
-        Some(prompt) => prompt.prompt.clone(),
-        None => {
-            debug!(
-                "Post-processing skipped because prompt '{}' was not found",
-                selected_prompt_id
-            );
-            return None;
-        }
-    };
+    let prompt = crate::writing_profiles::effective_prompt(settings)?;
 
     if prompt.trim().is_empty() {
         debug!("Post-processing skipped because the selected prompt is empty");
@@ -205,7 +188,11 @@ async fn post_process_transcription(settings: &AppSettings, transcription: &str)
     if provider.supports_structured_output {
         debug!("Using structured outputs for provider '{}'", provider.id);
 
-        let system_prompt = build_system_prompt(&prompt);
+        let system_prompt = if settings.writing_profile.enabled {
+            prompt.clone()
+        } else {
+            build_system_prompt(&prompt)
+        };
         let user_content = transcription.to_string();
 
         // Handle Apple Intelligence separately since it uses native Swift APIs
@@ -320,7 +307,11 @@ async fn post_process_transcription(settings: &AppSettings, transcription: &str)
     }
 
     // Legacy mode: Replace ${output} variable in the prompt with the actual text
-    let processed_prompt = prompt.replace("${output}", transcription);
+    let processed_prompt = crate::writing_profiles::legacy_prompt(
+        &prompt,
+        transcription,
+        settings.writing_profile.enabled,
+    );
     debug!("Processed prompt length: {} chars", processed_prompt.len());
 
     match crate::llm_client::send_chat_completion(
@@ -384,12 +375,97 @@ async fn finish_cleanup(
     }
 }
 
+/// The enabled profile is the trial's opt-in grammar path for both shortcuts.
+fn should_process_output(settings: &AppSettings, requested: bool) -> bool {
+    requested || (settings.post_process_enabled && settings.writing_profile.enabled)
+}
+
 pub(crate) async fn process_transcription_output(
     app: &AppHandle,
     transcription: &str,
     post_process: bool,
 ) -> ProcessedTranscription {
     let settings = get_settings(app);
+    let mut result = process_output_with_settings(&settings, transcription, post_process).await;
+    result.final_text = crate::correction_memory::apply(app, &result.final_text);
+    if let Some(text) = result.post_processed_text.as_mut() {
+        *text = result.final_text.clone();
+    }
+    result
+}
+
+pub(crate) async fn process_output_with_settings(
+    settings: &AppSettings,
+    transcription: &str,
+    post_process: bool,
+) -> ProcessedTranscription {
+    let prepared = prepare_transcription(transcription, settings);
+    let result = process_prepared_output(
+        settings,
+        &prepared,
+        should_process_output(settings, post_process),
+    )
+    .await;
+    finish_brand_output(result, &prepared, settings.brand_dictionary_enabled)
+}
+
+pub(crate) async fn process_live_output(
+    app: &AppHandle,
+    transcription: &str,
+    post_process: bool,
+) -> ProcessedTranscription {
+    let settings = get_settings(app);
+    let cached = crate::live_cleanup::take(app, transcription, &settings);
+    let mut result = if let Some(job) = cached {
+        match job.result().await {
+            Some(result) => result,
+            None => process_output_with_settings(&settings, transcription, post_process).await,
+        }
+    } else {
+        process_output_with_settings(&settings, transcription, post_process).await
+    };
+    result.final_text = crate::correction_memory::apply(app, &result.final_text);
+    if let Some(text) = result.post_processed_text.as_mut() {
+        *text = result.final_text.clone();
+    }
+    result
+}
+
+fn prepare_transcription(transcription: &str, settings: &AppSettings) -> String {
+    let brands = crate::brand_dictionary::format(transcription, settings.brand_dictionary_enabled);
+    // Resolve clear spoken addresses before the model sees them. The existing
+    // protected-text checks can then reject any cleanup that changes digits,
+    // spelling or domain. Do not apply the blanket number setting to prose here.
+    crate::formatting::format_transcript(&brands, false, settings.email_formatting_enabled)
+}
+
+fn finish_brand_output(
+    mut result: ProcessedTranscription,
+    prepared: &str,
+    enabled: bool,
+) -> ProcessedTranscription {
+    if !enabled {
+        return result;
+    }
+    let candidate = crate::brand_dictionary::format(&result.final_text, true);
+    if crate::brand_dictionary::cleanup_preserves_dictionary(prepared, &candidate) {
+        result.final_text = candidate.clone();
+        if let Some(text) = result.post_processed_text.as_mut() {
+            *text = candidate;
+        }
+    } else {
+        result.final_text = prepared.to_string();
+        result.post_processed_text = None;
+        result.post_process_prompt = None;
+    }
+    result
+}
+
+async fn process_prepared_output(
+    settings: &AppSettings,
+    transcription: &str,
+    post_process: bool,
+) -> ProcessedTranscription {
     if !post_process {
         return ProcessedTranscription {
             final_text: crate::formatting::format_transcript(
@@ -402,20 +478,34 @@ pub(crate) async fn process_transcription_output(
         };
     }
 
+    if settings.post_process_enabled && settings.writing_profile.enabled {
+        if let Some(email) = crate::formatting::standalone_email(transcription) {
+            return ProcessedTranscription {
+                final_text: email.clone(),
+                post_processed_text: Some(email),
+                post_process_prompt: None,
+            };
+        }
+    }
+
     let cleanup = async {
         if settings.post_process_enabled {
-            post_process_transcription(&settings, transcription).await
+            post_process_transcription(settings, transcription).await
         } else {
             None
         }
     };
-    let mut result = finish_cleanup(transcription, cleanup, CLEANUP_TIMEOUT).await;
+    let deadline = if settings.writing_profile.enabled {
+        PROFILE_CLEANUP_TIMEOUT
+    } else {
+        CLEANUP_TIMEOUT
+    };
+    let mut result = finish_cleanup(transcription, cleanup, deadline).await;
+    if settings.writing_profile.enabled {
+        return finish_profile_output(result, transcription, &settings.writing_profile);
+    }
     if result.post_processed_text.is_some() {
-        result.post_process_prompt = settings
-            .post_process_prompts
-            .iter()
-            .find(|prompt| Some(&prompt.id) == settings.post_process_selected_prompt_id.as_ref())
-            .map(|prompt| prompt.prompt.clone());
+        result.post_process_prompt = crate::writing_profiles::effective_prompt(settings);
     }
     // Cleanup providers can spell digits out again. Apply the user's local
     // formatting preference last, including when cleanup falls back or times out.
@@ -424,6 +514,28 @@ pub(crate) async fn process_transcription_output(
         settings.number_formatting_enabled,
         settings.email_formatting_enabled,
     )
+}
+
+fn finish_profile_output(
+    mut result: ProcessedTranscription,
+    original: &str,
+    profile: &crate::writing_profiles::WritingProfile,
+) -> ProcessedTranscription {
+    // A profile already controls number/email style. Never run the blanket
+    // digit formatter after it or mutate the exact original on failure.
+    if result.post_processed_text.is_some()
+        && crate::writing_profiles::preserves_protected_text(original, &result.final_text)
+    {
+        result.final_text =
+            crate::writing_profiles::finish_sentence_punctuation(&result.final_text);
+        result.post_processed_text = Some(result.final_text.clone());
+        result.post_process_prompt = Some(profile.prompt());
+    } else {
+        result.final_text = original.to_string();
+        result.post_processed_text = None;
+        result.post_process_prompt = None;
+    }
+    result
 }
 
 fn apply_output_formatting(
@@ -440,6 +552,9 @@ fn apply_output_formatting(
 
 impl ShortcutAction for TranscribeAction {
     fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
+        if app.state::<crate::CliArgs>().profile_settings {
+            return; // Text-preview mode never starts a recording.
+        }
         let start_time = Instant::now();
         debug!("TranscribeAction::start called for binding: {}", binding_id);
 
@@ -500,7 +615,10 @@ impl ShortcutAction for TranscribeAction {
             VadPolicy::Offline
         };
         if model_supports_streaming {
+            crate::live_cleanup::begin(app, settings.clone());
             tm.start_stream();
+        } else {
+            crate::live_cleanup::cancel(app);
         }
         let plan_elapsed = plan_started.elapsed();
 
@@ -654,7 +772,7 @@ impl ShortcutAction for TranscribeAction {
         play_feedback_sound(app, SoundType::Stop);
 
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
-        let post_process = self.post_process;
+        let post_process = should_process_output(&get_settings(app), self.post_process);
         let cancel_generation = rm.cancel_generation();
 
         tauri::async_runtime::spawn(async move {
@@ -761,7 +879,7 @@ impl ShortcutAction for TranscribeAction {
                                 }
                             }
                             let Some(processed) = complete_unless_cancelled(
-                                process_transcription_output(&ah, &transcription, post_process),
+                                process_live_output(&ah, &transcription, post_process),
                                 || rm.was_cancelled_since(cancel_generation),
                             )
                             .await
@@ -937,6 +1055,32 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn brand_cleanup_guard_keeps_ordinary_words_and_resolved_brands() {
+        let wrong = super::ProcessedTranscription {
+            final_text: "Bring Blinkit and paint on Canva.".into(),
+            post_processed_text: Some("Bring Blinkit and paint on Canva.".into()),
+            post_process_prompt: Some("cleanup".into()),
+        };
+        let result = super::finish_brand_output(wrong, "Bring a blanket and paint on canvas", true);
+        assert_eq!(result.final_text, "Bring a blanket and paint on canvas");
+        assert!(result.post_processed_text.is_none());
+        let valid = super::ProcessedTranscription {
+            final_text: "Order groceries from Blinkit. Bring a blanket.".into(),
+            post_processed_text: Some("Order groceries from Blinkit. Bring a blanket.".into()),
+            post_process_prompt: None,
+        };
+        let result = super::finish_brand_output(
+            valid,
+            "Order groceries from Blinkit and bring a blanket",
+            true,
+        );
+        assert_eq!(
+            result.final_text,
+            "Order groceries from Blinkit. Bring a blanket."
+        );
+        assert!(result.post_processed_text.is_some());
+    }
     use super::{
         apply_output_formatting, complete_unless_cancelled, finish_cleanup, is_blank_transcription,
         should_use_streaming_overlay, strip_think_block,
@@ -947,6 +1091,89 @@ mod tests {
     use std::sync::Arc;
     use std::thread;
     use std::time::Duration;
+
+    #[test]
+    fn email_preparation_protects_spoken_digits_before_profile_cleanup() {
+        let mut settings = crate::settings::get_default_settings();
+        settings.email_formatting_enabled = true;
+        let source = "Send an email to Alex Smith two one one at the example dot com";
+        let prepared = super::prepare_transcription(source, &settings);
+        assert_eq!(prepared, "Send an email to alexsmith211@example.com");
+        let profile = crate::writing_profiles::WritingProfile {
+            enabled: true,
+            ..Default::default()
+        };
+        for wrong in [
+            "Send an email to alex.smith@twooneone.example.com.",
+            "Send an email to alexsmith@example.com.",
+        ] {
+            let result = super::finish_profile_output(
+                super::ProcessedTranscription {
+                    final_text: wrong.into(),
+                    post_processed_text: Some(wrong.into()),
+                    post_process_prompt: None,
+                },
+                &prepared,
+                &profile,
+            );
+            assert_eq!(result.final_text, prepared);
+            assert!(result.post_processed_text.is_none());
+        }
+        settings.email_formatting_enabled = false;
+        assert_eq!(super::prepare_transcription(source, &settings), source);
+    }
+
+    #[test]
+    fn regular_dictation_uses_the_opted_in_profile_and_can_be_disabled() {
+        let mut settings = crate::settings::get_default_settings();
+        assert!(!super::should_process_output(&settings, false));
+        assert!(super::should_process_output(&settings, true));
+        settings.post_process_enabled = true;
+        settings.writing_profile.enabled = true;
+        assert!(super::should_process_output(&settings, false));
+        settings.writing_profile.enabled = false;
+        assert!(!super::should_process_output(&settings, false));
+        settings.writing_profile.enabled = true;
+        settings.post_process_enabled = false;
+        assert!(!super::should_process_output(&settings, false));
+    }
+
+    #[test]
+    fn profiles_preserve_contextual_words_and_exact_fallback() {
+        let profile = crate::writing_profiles::WritingProfile {
+            enabled: true,
+            ..Default::default()
+        };
+        let original = "I has two books";
+        let success = super::ProcessedTranscription {
+            final_text: "I have two books.".into(),
+            post_processed_text: Some("I have two books.".into()),
+            post_process_prompt: None,
+        };
+        let result = super::finish_profile_output(success, original, &profile);
+        assert_eq!(result.final_text, "I have two books.");
+        assert!(result
+            .post_process_prompt
+            .unwrap()
+            .contains("Writing mode: Grammar only"));
+        let failure = super::ProcessedTranscription {
+            final_text: "2 books".into(),
+            post_processed_text: None,
+            post_process_prompt: None,
+        };
+        assert_eq!(
+            super::finish_profile_output(failure, original, &profile).final_text,
+            original
+        );
+        let changed = super::ProcessedTranscription {
+            final_text: "I approve".into(),
+            post_processed_text: Some("I approve".into()),
+            post_process_prompt: None,
+        };
+        let result = super::finish_profile_output(changed, "I do not approve", &profile);
+        assert_eq!(result.final_text, "I do not approve");
+        assert!(result.post_processed_text.is_none());
+    }
 
     #[test]
     fn blank_transcription_is_detected() {

@@ -251,7 +251,7 @@ export const HistorySettings: React.FC = () => {
                 key={entry.id}
                 entry={entry}
                 onToggleSaved={() => toggleSaved(entry.id)}
-                onCopyText={() => copyToClipboard(entry.transcription_text)}
+                onCopyText={copyToClipboard}
                 getAudioUrl={getAudioUrl}
                 deleteAudio={deleteAudioEntry}
                 retryTranscription={retryHistoryEntry}
@@ -290,7 +290,7 @@ export const HistorySettings: React.FC = () => {
 interface HistoryEntryProps {
   entry: HistoryEntry;
   onToggleSaved: () => void;
-  onCopyText: () => Promise<boolean>;
+  onCopyText: (text: string) => Promise<boolean>;
   getAudioUrl: (fileName: string) => Promise<string | null>;
   deleteAudio: (id: number) => Promise<void>;
   retryTranscription: (id: number) => Promise<void>;
@@ -307,8 +307,13 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const { t, i18n } = useTranslation();
   const [showCopied, setShowCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
-
-  const hasTranscription = entry.transcription_text.trim().length > 0;
+  const [showOriginal, setShowOriginal] = useState(false);
+  const formattedText = entry.post_processed_text?.trim()
+    ? entry.post_processed_text
+    : null;
+  const visibleText =
+    !showOriginal && formattedText ? formattedText : entry.transcription_text;
+  const hasTranscription = visibleText.trim().length > 0;
 
   const handleLoadAudio = useCallback(
     () => getAudioUrl(entry.file_name),
@@ -320,7 +325,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       return;
     }
 
-    const copied = await onCopyText();
+    const copied = await onCopyText(visibleText);
     if (!copied) {
       toast.error(t("settings.history.copyError"));
       return;
@@ -342,6 +347,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const handleRetranscribe = async () => {
     try {
       setRetrying(true);
+      setShowOriginal(false);
       await retryTranscription(entry.id);
     } catch (error) {
       console.error("Failed to re-transcribe:", error);
@@ -435,10 +441,25 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
         {retrying
           ? t("settings.history.transcribing")
           : hasTranscription
-            ? entry.transcription_text
+            ? visibleText
             : t("settings.history.transcriptionFailed")}
       </p>
 
+      {formattedText && formattedText !== entry.transcription_text ? (
+        <button
+          type="button"
+          className="text-xs text-logo-primary text-start underline underline-offset-2"
+          aria-pressed={showOriginal}
+          disabled={retrying}
+          onClick={() => setShowOriginal((value) => !value)}
+        >
+          {t(
+            showOriginal
+              ? "settings.history.showFormatted"
+              : "settings.history.showOriginal",
+          )}
+        </button>
+      ) : null}
       <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
     </div>
   );
