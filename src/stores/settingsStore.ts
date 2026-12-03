@@ -138,6 +138,12 @@ const settingUpdaters: {
     commands.changeOverlayPositionSetting(value as string),
   debug_mode: (value) => commands.changeDebugModeSetting(value as boolean),
   custom_words: (value) => commands.updateCustomWords(value as string[]),
+  correction_learning_enabled: async (value) => {
+    const result = await commands.setCorrectionLearningEnabled(
+      value as boolean,
+    );
+    if (result.status === "error") throw new Error(result.error);
+  },
   word_correction_threshold: (value) =>
     commands.changeWordCorrectionThresholdSetting(value as number),
   paste_delay_ms: (value) =>

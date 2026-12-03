@@ -168,14 +168,40 @@
         "description": "Preview the current setting without recording.",
         "input": "Example speech",
         "output": "Formatted text",
-        "example": "My email is pranshi at the rate gmail dot com.",
+        "example": "My email is alex at the rate gmail dot com.",
         "loading": "Updating preview…",
         "error": "Could not load the formatting preview.",
         "hint": "Try “john dot smith attherate outlook dot com” or “twenty five”. Both settings run locally; this example is not saved."
       },
       "emails": {
         "title": "Spoken email addresses",
-        "description": "Convert “pranshi at the rate gmail dot com” to “pranshi@gmail.com”. Also accepts “attherate”, “at”, dots, underscores, hyphens and plus signs. Works locally with regular dictation and Clean Dictation."
+        "description": "Convert “alex at the rate gmail dot com” to “alex@gmail.com”. Also accepts “attherate”, “at”, dots, underscores, hyphens and plus signs. Works locally with regular dictation and Clean Dictation."
+      },
+      "memory": {
+        "title": "Correction memory",
+        "toggle": "Learn from my corrections",
+        "description": "After Mumble types, fix a misspelled word in the same text field. Pause for 2 seconds to save it. Next time, Mumble uses your spelling in a matching phrase.",
+        "privacy": "Saved only on this computer. Remembers the word and up to 2 nearby words on each side, not the full paragraph. Watches only the most recent paste for up to 60 seconds and stops when focus changes. Password fields, emails, links, numbers and quoted text are excluded. Auto-submit must be off. Some apps do not expose editable text.",
+        "unsupported": "Automatic learning is currently available on macOS. Windows support is pending.",
+        "practiceTitle": "Practice without a microphone",
+        "practiceHint": "Insert the sample, change Plinket to Blinkit, then wait 2 seconds with this field focused. Insert it again to check the remembered spelling. Use a short sentence when teaching a word.",
+        "practiceLabel": "Correction practice",
+        "practiceButton": "Insert practice dictation",
+        "saved": "Saved corrections: {{count}} / 200",
+        "empty": "No corrections saved yet. Only word replacements in a phrase are learned. Rewrites and changes to punctuation are skipped.",
+        "replacement": "{{heard}} → {{corrected}}",
+        "forget": "Forget",
+        "forgetLabel": "Forget {{heard}} to {{corrected}}",
+        "error": "Could not complete that action. Check the current settings and try again.",
+        "status": {
+          "idle": "Ready for your next dictation.",
+          "checking": "Checking that Mumble typed into this field…",
+          "watching": "Listening for edits to the last dictation. Fix a word, then pause for 2 seconds.",
+          "learned": "Correction saved. It will apply to future dictation in matching phrases.",
+          "skipped": "This edit was not saved. Replace a word in a short sentence, keeping its punctuation and other words unchanged.",
+          "unavailable": "Learning is unavailable in this field or paste mode. Try the practice field with auto-submit off.",
+          "error": "The correction could not be saved."
+        }
       }
     },
     "modelSettings": {
@@ -212,7 +238,7 @@
       },
       "language": {
         "title": "Language",
-        "description": "Select the language for speech recognition. Auto will automatically determine the language, while selecting a specific language can improve accuracy for that language.",
+        "description": "Select English to keep English dictation from switching to another language. Auto can choose the wrong language for short or accented speech. New installations start with English selected; your saved choice is kept.",
         "searchPlaceholder": "Search languages...",
         "noResults": "No languages found",
         "auto": "Auto"
@@ -508,7 +534,9 @@
       "retranscribe": "Re-transcribe",
       "retranscribeError": "Failed to re-transcribe. Please try again.",
       "transcribing": "Transcribing...",
-      "transcriptionFailed": "Transcription failed. You can re-transcribe using the retry icon."
+      "transcriptionFailed": "Transcription failed. You can re-transcribe using the retry icon.",
+      "showOriginal": "Show original transcript",
+      "showFormatted": "Show formatted transcript"
     },
     "debug": {
       "title": "Debug",
@@ -677,6 +705,58 @@
         }
       },
       "downloadReleases": "Downloads"
+    },
+    "writingProfile": {
+      "title": "English writing profiles",
+      "description": "Use our shared English rules with your saved context and a writing format. English only.",
+      "enable": "Use a writing profile",
+      "enableDescription": "When Clean Dictation is enabled, this profile also formats regular dictation, including Fn. Profile output keeps its contextual number style; Numbers as digits is bypassed. Turn the profile off to restore regular raw dictation.",
+      "mode": "Writing format",
+      "grammarOnly": "Grammar only",
+      "workMessage": "Work message",
+      "grammarDescription": "Correct grammar and punctuation while preserving your wording and sentence order.",
+      "workDescription": "Write clear, conversational work messages in short paragraphs using only the information you dictate.",
+      "context": "Your context",
+      "contextPlaceholder": "Names, product spellings, abbreviations and writing preferences. Example: spell the app name Mumble.",
+      "examples": "Your examples",
+      "examplesPlaceholder": "Example input: please send two options\nPreferred output: Please send two options.",
+      "privacy": "Context and examples are saved on this computer. Model-based cleanup and previews send them with the transcript to your selected provider. Standalone email addresses are formatted locally. Do not add passwords or API keys.",
+      "save": "Save profile",
+      "saving": "Saving…",
+      "previewInput": "Try your profile with text",
+      "exampleText": "please send two options the budget is twenty thousand rupees",
+      "previewNotice": "Formats this example when you click Preview. Standalone email addresses are handled locally; other text uses your selected cleanup model. Does not record, paste or save this example in history.",
+      "preview": "Preview profile",
+      "running": "Formatting…",
+      "unsaved": "Save your profile changes before previewing.",
+      "needsCleanup": "Enable Clean Dictation and choose a cleanup provider and model to preview.",
+      "error": "Could not save or preview the profile. Your existing transcript has not been changed.",
+      "output": "Formatted text",
+      "fallback": "Original text kept",
+      "fallbackHelp": "The cleanup provider did not return usable output, timed out, or changed protected text. Check the provider and model configuration.",
+      "replacesCustom": "The saved writing profile supplies cleanup instructions. Turn the profile off to use your custom cleanup prompt.",
+      "previewMode": "Mumble · Text preview only. Microphone capture, recording shortcuts and paste are not initialized in this mode."
+    },
+    "brandDictionary": {
+      "title": "Brand dictionary",
+      "description": "Correct known brand spellings while keeping ordinary words when the meaning is unclear.",
+      "enable": "Use the brand dictionary",
+      "scope": "Applies to all dictation, including Clean Dictation. Common-word aliases need clear context.",
+      "brands": "Blinkit, Amazon, Swiggy, Zomato, Canva, Chalk and Crayon.",
+      "rules": "Supported names and correction rules",
+      "blinkit": "Blinkit: \"blink it\", \"blinket\", \"Plinkit\" or \"blanket\" with clear grocery-delivery wording. A normal blanket stays unchanged. The observed \"blink me blanket\" error is corrected only directly after a Blinkit grocery order.",
+      "zomato": "Zomato: \"Somato\" and \"Sumato\". The ordinary word \"tomato\" changes only in a clear order such as \"order dinner from tomato\". Ingredients, tomato soup and farms stay unchanged.",
+      "canva": "Canva: \"Carva\"; \"canvas\" only with clear digital-design wording, such as \"create an Instagram post in canvas\". Painting, resizing, files and learning-platform uses stay unchanged.",
+      "tools": "Chalk and Crayon: app context for the ordinary words \"chalk\" and \"crayon\". The supplied combined variant \"chokran\" becomes \"Chalk and Crayon\".",
+      "other": "Amazon and Swiggy: preserve spelling and capitalization. \"Swaggy\" and \"sriggy\" change only in a food-delivery order. Observed command errors are corrected only in their documented contexts.",
+      "literal": "Quoted wording, code, URLs and addresses stay unchanged. Ordinary blanket, canvas and tomato uses stay unchanged. \"Painter Tomato\" changes to \"paint a tomato\" only as an art instruction on a canvas, not when describing a person. Cleanup preserves repeated names and requests.",
+      "input": "Try brands and ordinary words",
+      "sample": "Order groceries from blanket and bring a blanket. Create an Instagram post in canvas. Paint on the canvas.",
+      "notice": "This preview runs the local dictionary only. It does not record audio, use a cleanup model, paste text or save history.",
+      "preview": "Preview dictionary",
+      "running": "Checking…",
+      "output": "Dictionary output",
+      "error": "Could not save or preview the dictionary. Try again."
     }
   },
   "footer": {

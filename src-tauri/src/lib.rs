@@ -4,14 +4,17 @@ mod apple_intelligence;
 mod audio_feedback;
 pub mod audio_toolkit;
 mod autostart;
+mod brand_dictionary;
 mod catalog;
 mod chinese_script;
 pub mod cli;
 mod clipboard;
 mod commands;
+mod correction_memory;
 mod formatting;
 mod helpers;
 mod input;
+mod live_cleanup;
 mod llm_client;
 mod managers;
 mod memory;
@@ -26,9 +29,37 @@ mod transcription_coordinator;
 mod tray;
 mod tray_i18n;
 mod utils;
+mod writing_profiles;
+
+#[cfg(test)]
+mod native_api_contract_tests {
+    #[test]
+    fn exported_api_contains_brand_commands_and_settings() {
+        let temporary = tempfile::NamedTempFile::new().unwrap();
+        super::run(super::CliArgs {
+            export_bindings: Some(temporary.path().to_path_buf()),
+            ..Default::default()
+        });
+        let generated = std::fs::read_to_string(temporary.path()).unwrap();
+        for required in [
+            "set_brand_dictionary_enabled",
+            "preview_brand_dictionary",
+            "brand_dictionary_enabled",
+        ] {
+            assert!(
+                generated.contains(required),
+                "Missing API contract: {required}"
+            );
+        }
+        // Opt-in artifact export uses this same native schema check, without
+        // launching Tauri or opening a microphone during bindings generation.
+        if let Some(output) = std::env::var_os("MUMBLE_BINDINGS_OUTPUT") {
+            std::fs::write(output, generated).unwrap();
+        }
+    }
+}
 
 pub use cli::CliArgs;
-#[cfg(debug_assertions)]
 use specta_typescript::{BigIntExportBehavior, Typescript};
 use tauri_specta::{collect_commands, collect_events, Builder};
 pub use utils::env_flag_enabled;
@@ -220,6 +251,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     app_handle.manage(transcription_manager.clone());
     app_handle.manage(history_manager.clone());
     app_handle.manage(tray::TrayState::new());
+    app_handle.manage(live_cleanup::LiveCleanup::default());
 
     // Note: Shortcuts are NOT initialized here.
     // The frontend is responsible for calling the `initialize_shortcuts` command
@@ -699,6 +731,15 @@ pub fn run(cli_args: CliArgs) {
             shortcut::change_filler_word_removal_enabled_setting,
             shortcut::change_number_formatting_enabled_setting,
             shortcut::preview_formatting,
+            correction_memory::get_correction_memory,
+            correction_memory::set_correction_learning_enabled,
+            correction_memory::remove_learned_correction,
+            correction_memory::practice_correction_learning,
+            writing_profiles::set_writing_profile,
+            writing_profiles::preview_writing_profile,
+            writing_profiles::profile_preview_mode,
+            brand_dictionary::set_brand_dictionary_enabled,
+            brand_dictionary::preview_brand_dictionary,
             shortcut::change_email_formatting_enabled_setting,
             shortcut::change_chinese_script_setting,
             shortcut::change_app_language_setting,
@@ -777,6 +818,16 @@ pub fn run(cli_args: CliArgs) {
             managers::transcription::StreamPhaseEvent,
         ]);
 
+    if let Some(path) = &cli_args.export_bindings {
+        specta_builder
+            .export(
+                Typescript::default().bigint(BigIntExportBehavior::Number),
+                path,
+            )
+            .expect("Failed to export bindings");
+        return;
+    }
+
     #[cfg(debug_assertions)] // <- Only export on non-release builds
     specta_builder
         .export(
@@ -789,8 +840,13 @@ pub fn run(cli_args: CliArgs) {
 
     // The headless path must run as its own instance (see the single-instance
     // note below), not forward to an already-running app.
-    let headless_mode =
-        cli_args.transcribe_file.is_some() || cli_args.list_devices || cli_args.list_models;
+    let headless_mode = cli_args.transcribe_file.is_some()
+        || cli_args.list_devices
+        || cli_args.list_models
+        || cli_args.preview_dictation.is_some()
+        || cli_args.preview_live_cleanup.is_some()
+        || cli_args.preview_writing_profile.is_some()
+        || cli_args.preview_brand_dictionary.is_some();
 
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default()
@@ -856,6 +912,10 @@ pub fn run(cli_args: CliArgs) {
     // instance instead.
     if !headless_mode {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if app.state::<CliArgs>().profile_settings {
+                show_main_window(app);
+                return;
+            }
             if args.iter().any(|a| a == "--toggle-transcription") {
                 signal_handle::send_transcription_input(app, "transcribe", "CLI");
             } else if args.iter().any(|a| a == "--toggle-post-process") {
@@ -901,6 +961,26 @@ pub fn run(cli_args: CliArgs) {
 
             specta_builder.mount_events(app);
 
+            if let Some(text) = cli_args.preview_live_cleanup.clone() {
+                if text.trim().is_empty() || text.len() > 2000 {
+                    eprintln!("Preview requires 1 to 2000 bytes of text");
+                    std::process::exit(1);
+                }
+                app.manage(live_cleanup::LiveCleanup::default());
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let settings = get_settings(&handle);
+                    live_cleanup::begin(&handle, settings.clone());
+                    live_cleanup::update(&handle, &text, &settings);
+                    tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+                    let stop = std::time::Instant::now();
+                    let output = actions::process_live_output(&handle, &text, false).await;
+                    println!("{}", serde_json::json!({"original": text, "output": output.final_text, "cleanup_applied": output.post_processed_text.is_some(), "draft_lead_ms": 8000, "stop_to_output_ms": stop.elapsed().as_millis()}));
+                    std::process::exit(0);
+                });
+                return Ok(());
+            }
+
             // Headless one-shot path (`--transcribe-file` / `--list-devices` /
             // `--list-models`): initialize only what transcription needs — the
             // store/paths plugins, the model + transcription managers, and the
@@ -908,6 +988,33 @@ pub fn run(cli_args: CliArgs) {
             // thread and exit. Deliberately skips the window, tray, overlay, audio
             // recorder (so it never opens the mic, even with always_on_microphone),
             // signal handlers, and autostart that initialize_core_logic sets up.
+            if let Some(text) = cli_args.preview_brand_dictionary.clone() {
+                match brand_dictionary::preview_brand_dictionary(app.handle().clone(), text.clone()) {
+                    Ok(output) => { println!("{}", serde_json::json!({"original":text,"output":output})); std::process::exit(0); }
+                    Err(error) => { eprintln!("{error}"); std::process::exit(1); }
+                }
+            }
+            if let Some(text) = cli_args.preview_dictation.clone() {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    match writing_profiles::preview_dictation(handle, text).await {
+                        Ok(result) => { println!("{}", serde_json::to_string(&result).unwrap()); std::process::exit(0); }
+                        Err(error) => { eprintln!("{error}"); std::process::exit(1); }
+                    }
+                });
+                return Ok(());
+            }
+            if let Some(text) = cli_args.preview_writing_profile.clone() {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let result = writing_profiles::preview_writing_profile(handle, text).await;
+                    match result {
+                        Ok(result) => { println!("{}", serde_json::to_string(&result).unwrap()); std::process::exit(0); }
+                        Err(error) => { eprintln!("{error}"); std::process::exit(1); }
+                    }
+                });
+                return Ok(());
+            }
             if headless_mode {
                 let app_handle = app.handle().clone();
                 let model_manager = Arc::new(
@@ -1013,6 +1120,13 @@ pub fn run(cli_args: CliArgs) {
             let app_handle = app.handle().clone();
             app.manage(TranscriptionCoordinator::new(app_handle.clone()));
 
+            if cli_args.profile_settings {
+                // Settings and the cleanup provider are sufficient for text
+                // preview. Do not create the recorder, tray, keyboard listeners,
+                // model managers, signals, overlay, or autostart in this mode.
+                show_main_window(&app_handle);
+                return Ok(());
+            }
             initialize_core_logic(&app_handle);
 
             // Secure Input monitor (macOS): detects stuck secure input that
@@ -1111,7 +1225,7 @@ pub fn run(cli_args: CliArgs) {
                 .get_webview_window("main")
                 .and_then(|w| w.is_visible().ok())
                 .unwrap_or(false);
-            if !window_visible {
+            if !window_visible && !app.state::<CliArgs>().profile_settings {
                 tray::recreate_tray_icon(app);
             }
             show_main_window(app);

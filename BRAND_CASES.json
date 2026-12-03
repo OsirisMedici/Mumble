@@ -1,0 +1,342 @@
+{
+  "status": "acceptance_cases_not_runtime_results",
+  "scope": "English trial dictionary with conservative exact aliases",
+  "cases": [
+    {
+      "id": "brand-001",
+      "category": "grocery",
+      "input": "Order groceries from blanket",
+      "expected": "Order groceries from Blinkit"
+    },
+    {
+      "id": "brand-002",
+      "category": "grocery",
+      "input": "Order groceries from blink it",
+      "expected": "Order groceries from Blinkit"
+    },
+    {
+      "id": "brand-003",
+      "category": "grocery",
+      "input": "Use the blanket grocery app",
+      "expected": "Use the Blinkit grocery app"
+    },
+    {
+      "id": "brand-004",
+      "category": "food",
+      "input": "Order dinner on Somato",
+      "expected": "Order dinner on Zomato"
+    },
+    {
+      "id": "brand-005",
+      "category": "design",
+      "input": "Create an Instagram post in canvas",
+      "expected": "Create an Instagram post in Canva"
+    },
+    {
+      "id": "brand-006",
+      "category": "design",
+      "input": "Create a poster in Carva",
+      "expected": "Create a poster in Canva"
+    },
+    {
+      "id": "brand-007",
+      "category": "tools",
+      "input": "Open chalk and crayon",
+      "expected": "Open Chalk and Crayon"
+    },
+    {
+      "id": "brand-008",
+      "category": "tools",
+      "input": "I use chokran for design work",
+      "expected": "I use Chalk and Crayon for design work"
+    },
+    {
+      "id": "brand-009",
+      "category": "canonical",
+      "input": "amazon, swiggy, blinkit, zomato, canva",
+      "expected": "Amazon, Swiggy, Blinkit, Zomato, Canva"
+    },
+    {
+      "id": "brand-010",
+      "category": "ordinary",
+      "input": "Bring me a blanket",
+      "expected": "Bring me a blanket"
+    },
+    {
+      "id": "brand-011",
+      "category": "ordinary",
+      "input": "Buy a blanket from Amazon",
+      "expected": "Buy a blanket from Amazon"
+    },
+    {
+      "id": "brand-012",
+      "category": "ordinary",
+      "input": "Put the groceries on the blanket",
+      "expected": "Put the groceries on the blanket"
+    },
+    {
+      "id": "brand-013",
+      "category": "ordinary",
+      "input": "Paint on the canvas",
+      "expected": "Paint on the canvas"
+    },
+    {
+      "id": "brand-014",
+      "category": "ordinary",
+      "input": "Resize the canvas",
+      "expected": "Resize the canvas"
+    },
+    {
+      "id": "brand-015",
+      "category": "ordinary",
+      "input": "The canvas is blank",
+      "expected": "The canvas is blank"
+    },
+    {
+      "id": "brand-016",
+      "category": "ambiguous",
+      "input": "Open Canvas",
+      "expected": "Open Canvas"
+    },
+    {
+      "id": "brand-017",
+      "category": "ambiguous",
+      "input": "Upload the presentation to Canvas for class",
+      "expected": "Upload the presentation to Canvas for class"
+    },
+    {
+      "id": "brand-018",
+      "category": "ordinary",
+      "input": "Use chalk and crayon to draw on paper",
+      "expected": "Use chalk and crayon to draw on paper"
+    },
+    {
+      "id": "brand-019",
+      "category": "ordinary",
+      "input": "blink it twice",
+      "expected": "blink it twice"
+    },
+    {
+      "id": "brand-020",
+      "category": "mixed",
+      "input": "Order groceries from blanket and bring a blanket",
+      "expected": "Order groceries from Blinkit and bring a blanket"
+    },
+    {
+      "id": "brand-021",
+      "category": "mixed",
+      "input": "Create an Instagram post in canvas. Paint on the canvas.",
+      "expected": "Create an Instagram post in Canva. Paint on the canvas."
+    },
+    {
+      "id": "brand-022",
+      "category": "mixed",
+      "input": "Use Canva to resize the canvas",
+      "expected": "Use Canva to resize the canvas"
+    },
+    {
+      "id": "brand-023",
+      "category": "literal",
+      "input": "Say \"Order groceries from blanket\"",
+      "expected": "Say \"Order groceries from blanket\""
+    },
+    {
+      "id": "brand-024",
+      "category": "literal",
+      "input": "Use `canvas` in code",
+      "expected": "Use `canvas` in code"
+    },
+    {
+      "id": "brand-025",
+      "category": "literal",
+      "input": "https://canvas.com/blanket",
+      "expected": "https://canvas.com/blanket"
+    },
+    {
+      "id": "brand-026",
+      "category": "literal",
+      "input": "somato at example dot com",
+      "expected": "somato at example dot com"
+    },
+    {
+      "id": "brand-027",
+      "category": "literal",
+      "input": "Create an Instagram post in canvas.js",
+      "expected": "Create an Instagram post in canvas.js"
+    },
+    {
+      "id": "brand-028",
+      "category": "ambiguous",
+      "input": "Create a presentation in Canvas for class",
+      "expected": "Create a presentation in Canvas for class"
+    },
+    {
+      "id": "brand-029",
+      "category": "ambiguous",
+      "input": "Create a template using canvas",
+      "expected": "Create a template using canvas"
+    },
+    {
+      "id": "brand-030",
+      "category": "ambiguous",
+      "input": "Create an Instagram post in Canvas for a school assignment",
+      "expected": "Create an Instagram post in Canvas for a school assignment"
+    },
+    {
+      "id": "brand-031",
+      "category": "ambiguous",
+      "input": "Use a blanket to get groceries",
+      "expected": "Use a blanket to get groceries"
+    },
+    {
+      "id": "brand-032",
+      "category": "standalone",
+      "input": "blanket",
+      "expected": "blanket"
+    },
+    {
+      "id": "brand-033",
+      "category": "standalone",
+      "input": "canvas",
+      "expected": "canvas"
+    },
+    {
+      "id": "brand-034",
+      "category": "standalone",
+      "input": "Somato",
+      "expected": "Zomato"
+    },
+    {
+      "id": "brand-035",
+      "category": "standalone",
+      "input": "Carva",
+      "expected": "Canva"
+    },
+    {
+      "id": "brand-036",
+      "category": "standalone",
+      "input": "chokran",
+      "expected": "Chalk and Crayon"
+    },
+    {
+      "id": "brand-037",
+      "category": "voice-regression",
+      "input": "Order groceries from blinket and bring me a blanket.",
+      "expected": "Order groceries from Blinkit and bring me a blanket."
+    },
+    {
+      "id": "brand-038",
+      "category": "voice-regression",
+      "input": "Otter groceries from Plinkit and Plinkme blanket.",
+      "expected": "Order groceries from Blinkit and bring me a blanket."
+    },
+    {
+      "id": "brand-039",
+      "category": "voice-regression",
+      "input": "Order groceries from Blinkit and blink me blanket",
+      "expected": "Order groceries from Blinkit and bring me a blanket"
+    },
+    {
+      "id": "brand-040",
+      "category": "voice-regression",
+      "input": "Otter dinner from Sumato in Swiggy.",
+      "expected": "Order dinner from Zomato in Swiggy."
+    },
+    {
+      "id": "brand-041",
+      "category": "voice-regression",
+      "input": "Order dinner from tomato and Swaggy",
+      "expected": "Order dinner from Zomato and Swiggy"
+    },
+    {
+      "id": "brand-042",
+      "category": "voice-regression",
+      "input": "Buy a tomato from Amazon",
+      "expected": "Buy a tomato from Amazon"
+    },
+    {
+      "id": "brand-043",
+      "category": "voice-regression",
+      "input": "Make dinner from tomato",
+      "expected": "Make dinner from tomato"
+    },
+    {
+      "id": "brand-044",
+      "category": "voice-regression",
+      "input": "Order dinner from tomato soup",
+      "expected": "Order dinner from tomato soup"
+    },
+    {
+      "id": "brand-045",
+      "category": "voice-regression",
+      "input": "The otter swam past a blanket",
+      "expected": "The otter swam past a blanket"
+    },
+    {
+      "id": "brand-046",
+      "category": "voice-regression",
+      "input": "Blink me a blanket",
+      "expected": "Blink me a blanket"
+    },
+    {
+      "id": "brand-047",
+      "category": "voice-regression",
+      "input": "That outfit is swaggy",
+      "expected": "That outfit is swaggy"
+    },
+    {
+      "id": "brand-048",
+      "category": "voice-regression",
+      "input": "tomato at example dot com",
+      "expected": "tomato at example dot com"
+    },
+    {
+      "id": "brand-049",
+      "category": "grammar-voice-regression",
+      "input": "Order dinner from Zomato and sriggy",
+      "expected": "Order dinner from Zomato and Swiggy"
+    },
+    {
+      "id": "brand-050",
+      "category": "grammar-voice-regression",
+      "input": "Order dinner from sriggy",
+      "expected": "Order dinner from Swiggy"
+    },
+    {
+      "id": "brand-051",
+      "category": "grammar-voice-regression",
+      "input": "I met Sriggy yesterday",
+      "expected": "I met Sriggy yesterday"
+    },
+    {
+      "id": "brand-052",
+      "category": "grammar-voice-regression",
+      "input": "Create an Instagram post in Canva Painter Tomato on the Canvas then resize the canvas",
+      "expected": "Create an Instagram post in Canva paint a tomato on the Canvas then resize the canvas"
+    },
+    {
+      "id": "brand-053",
+      "category": "grammar-voice-regression",
+      "input": "Painter Tomato on the canvas",
+      "expected": "paint a tomato on the canvas"
+    },
+    {
+      "id": "brand-054",
+      "category": "grammar-voice-regression",
+      "input": "The painter Tomato signed the canvas",
+      "expected": "The painter Tomato signed the canvas"
+    },
+    {
+      "id": "brand-055",
+      "category": "grammar-voice-regression",
+      "input": "Painter Tomato is a character",
+      "expected": "Painter Tomato is a character"
+    },
+    {
+      "id": "brand-056",
+      "category": "grammar-voice-regression",
+      "input": "sriggy@example.com",
+      "expected": "sriggy@example.com"
+    }
+  ]
+}

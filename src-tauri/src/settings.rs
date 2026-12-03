@@ -439,6 +439,10 @@ pub struct AppSettings {
     #[serde(default)]
     pub custom_words: Vec<String>,
     #[serde(default)]
+    pub brand_dictionary_enabled: bool,
+    #[serde(default)]
+    pub correction_learning_enabled: bool,
+    #[serde(default)]
     pub model_unload_timeout: ModelUnloadTimeout,
     #[serde(default = "default_word_correction_threshold")]
     pub word_correction_threshold: f64,
@@ -468,6 +472,8 @@ pub struct AppSettings {
     pub post_process_prompts: Vec<LLMPrompt>,
     #[serde(default)]
     pub post_process_selected_prompt_id: Option<String>,
+    #[serde(default)]
+    pub writing_profile: crate::writing_profiles::WritingProfile,
     #[serde(default)]
     pub mute_while_recording: bool,
     #[serde(default)]
@@ -580,7 +586,7 @@ fn default_whats_new_last_seen_version() -> String {
 }
 
 fn default_selected_language() -> String {
-    "auto".to_string()
+    "en".to_string()
 }
 
 fn default_overlay_position() -> OverlayPosition {
@@ -975,11 +981,13 @@ pub fn get_default_settings() -> AppSettings {
         clamshell_microphone: None,
         selected_output_device: None,
         translate_to_english: false,
-        selected_language: "auto".to_string(),
+        selected_language: default_selected_language(),
         overlay_position: default_overlay_position(),
         debug_mode: false,
         log_level: default_log_level(),
         custom_words: Vec::new(),
+        brand_dictionary_enabled: false,
+        correction_learning_enabled: false,
         model_unload_timeout: ModelUnloadTimeout::default(),
         word_correction_threshold: default_word_correction_threshold(),
         history_limit: default_history_limit(),
@@ -995,6 +1003,7 @@ pub fn get_default_settings() -> AppSettings {
         post_process_models: default_post_process_models(),
         post_process_prompts: default_post_process_prompts(),
         post_process_selected_prompt_id: Some(DEFAULT_CLEANUP_PROMPT_ID.to_string()),
+        writing_profile: Default::default(),
         mute_while_recording: false,
         append_trailing_space: false,
         app_language: default_app_language(),
@@ -1630,6 +1639,20 @@ mod tests {
                 serde_json::to_value(&salvaged).unwrap(),
                 default_settings_json()
             );
+        }
+    }
+
+    #[test]
+    fn trial_language_defaults_to_english_and_keeps_explicit_language_choices() {
+        assert_eq!(get_default_settings().selected_language, "en");
+        let mut raw = default_settings_json();
+        raw.as_object_mut().unwrap().remove("selected_language");
+        let settings: AppSettings = serde_json::from_value(raw.clone()).unwrap();
+        assert_eq!(settings.selected_language, "en");
+        for language in ["auto", "en", "hi"] {
+            raw["selected_language"] = serde_json::json!(language);
+            let settings: AppSettings = serde_json::from_value(raw.clone()).unwrap();
+            assert_eq!(settings.selected_language, language);
         }
     }
 

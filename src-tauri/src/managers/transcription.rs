@@ -1004,6 +1004,19 @@ impl TranscriptionManager {
                                 );
                                 if update.committed_changed || update.tentative_changed {
                                     let text = stream.text();
+                                    let settings = get_settings(&self.app_handle);
+                                    let filtered = post_process_transcription_text(
+                                        text.full.clone(),
+                                        &settings,
+                                        false,
+                                        &output_language,
+                                        &languages,
+                                    );
+                                    crate::live_cleanup::update(
+                                        &self.app_handle,
+                                        &filtered,
+                                        &settings,
+                                    );
                                     perf.record_emit();
                                     let (committed, tentative) = preview_script.convert(
                                         &text.committed,
@@ -1158,6 +1171,7 @@ impl TranscriptionManager {
 
     /// Abandon any active stream without producing text (e.g. on cancel).
     pub fn cancel_stream(&self) {
+        crate::live_cleanup::cancel(&self.app_handle);
         if let Some(tx) = self.router.take() {
             let _ = tx.send(StreamCmd::Cancel);
         }
@@ -1315,11 +1329,15 @@ impl TranscriptionManager {
                         // whisper run extension to a non-whisper arch is rejected
                         // with INVALID_ARG, so skip it there and let the fuzzy
                         // post-correction handle custom words instead.
-                        let family = if settings.custom_words.is_empty() || !model_is_whisper {
+                        let custom_words = crate::brand_dictionary::legacy_custom_words(
+                            &settings.custom_words,
+                            settings.brand_dictionary_enabled,
+                        );
+                        let family = if custom_words.is_empty() || !model_is_whisper {
                             None
                         } else {
                             Some(RunExtension::Whisper(WhisperRunOptions {
-                                initial_prompt: Some(settings.custom_words.join(", ")),
+                                initial_prompt: Some(custom_words.join(", ")),
                                 ..Default::default()
                             }))
                         };
@@ -1810,12 +1828,12 @@ fn post_process_transcription_text(
             _ => raw,
         };
 
-        let corrected = if !settings.custom_words.is_empty() && !custom_words_already_prompted {
-            apply_custom_words(
-                &raw,
-                &settings.custom_words,
-                settings.word_correction_threshold,
-            )
+        let custom_words = crate::brand_dictionary::legacy_custom_words(
+            &settings.custom_words,
+            settings.brand_dictionary_enabled,
+        );
+        let corrected = if !custom_words.is_empty() && !custom_words_already_prompted {
+            apply_custom_words(&raw, &custom_words, settings.word_correction_threshold)
         } else {
             raw
         };
@@ -1827,8 +1845,11 @@ fn post_process_transcription_text(
             settings.filler_word_removal_enabled,
         );
 
+        let normalized = normalize_transcription_output(&without_fillers);
+        let branded =
+            crate::brand_dictionary::format(&normalized, settings.brand_dictionary_enabled);
         format_transcript(
-            &normalize_transcription_output(&without_fillers),
+            &branded,
             settings.number_formatting_enabled,
             settings.email_formatting_enabled,
         )
@@ -2239,6 +2260,24 @@ pub fn get_available_accelerators() -> AvailableAccelerators {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn brand_dictionary_owns_names_instead_of_unsafe_fuzzy_correction() {
+        let settings = AppSettings {
+            brand_dictionary_enabled: true,
+            custom_words: vec!["Blinkit".into(), "Canva".into()],
+            ..Default::default()
+        };
+        for prompted in [false, true] {
+            let result = post_process_transcription_text(
+                "Bring a blanket and paint on the canvas".into(),
+                &settings,
+                prompted,
+                &OutputLanguageEvidence::UserSelected("en".into()),
+                &languages(&["en"]),
+            );
+            assert_eq!(result, "Bring a blanket and paint on the canvas");
+        }
+    }
     use super::*;
 
     fn languages(codes: &[&str]) -> Vec<String> {
@@ -2575,6 +2614,59 @@ mod tests {
         );
 
         assert_eq!(evidence, OutputLanguageEvidence::TranslatedToEnglish);
+    }
+
+    #[test]
+    fn final_transcript_repairs_voice_variants_and_split_email_without_rewriting_literals() {
+        let settings = AppSettings {
+            selected_language: "en".into(),
+            brand_dictionary_enabled: true,
+            email_formatting_enabled: true,
+            filler_word_removal_enabled: false,
+            ..Default::default()
+        };
+        for (input, expected) in [
+            (
+                "Order groceries from Blinkit and blink me blanket order dinner from tomato and Swiggy buy a blanket from Amazon create an Instagram post on Canva paint on the Canvas and resize the canvas open Chalk and Crayon and email me on Alex smith211@example.com.",
+                "Order groceries from Blinkit and bring me a blanket order dinner from Zomato and Swiggy buy a blanket from Amazon create an Instagram post on Canva paint on the Canvas and resize the canvas open Chalk and Crayon and email me on alexsmith211@example.com.",
+            ),
+            (
+                "order groceries from blinket and bring me a blanket. Order dinner from tomato and Swiggy. Send an email on Alex smith211@example.com.",
+                "order groceries from Blinkit and bring me a blanket. Order dinner from Zomato and Swiggy. Send an email on alexsmith211@example.com.",
+            ),
+            (
+                "Buy a tomato and a blanket from Amazon. Paint on the canvas. Contact Alex smith211@example.com.",
+                "Buy a tomato and a blanket from Amazon. Paint on the canvas. Contact Alex smith211@example.com.",
+            ),
+        ] {
+            assert_eq!(post_process_transcription_text(
+                input.into(), &settings, false,
+                &OutputLanguageEvidence::UserSelected("en".into()), &languages(&["en", "hi"]),
+            ), expected);
+        }
+    }
+
+    #[test]
+    fn english_selection_pins_the_shared_batch_and_streaming_run_plan() {
+        let settings = AppSettings {
+            selected_language: "en".to_string(),
+            ..Default::default()
+        };
+        let supported = languages(&["en", "hi"]);
+        let plan = transcribe_cpp_run_plan(false, "en", &supported, false);
+        assert_eq!(plan.language.as_deref(), Some("en"));
+        assert!(matches!(plan.task, Task::Transcribe));
+        assert_eq!(plan.target_language, None);
+        let evidence = resolve_output_language_evidence(
+            &settings,
+            plan.language.as_deref(),
+            &supported,
+            false,
+        );
+        assert_eq!(
+            with_model_detected_language(evidence, Some("hi".into())),
+            OutputLanguageEvidence::UserSelected("en".into())
+        );
     }
 
     #[test]
