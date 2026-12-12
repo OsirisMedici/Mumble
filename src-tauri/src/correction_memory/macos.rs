@@ -103,7 +103,7 @@ fn selection(element: Ref) -> Option<Range> {
 }
 fn field_text(element: Ref) -> Option<String> {
     let role = text_attr(element, "AXRole")?;
-    if role != "AXTextField" && role != "AXTextArea" {
+    if !matches!(role.as_str(), "AXTextField" | "AXTextArea" | "AXComboBox") {
         return None;
     }
     if text_attr(element, "AXSubrole").is_some_and(|r| r == "AXSecureTextField") {
@@ -248,6 +248,11 @@ impl Observation {
                     && collapsed
                     && changed_at.elapsed() >= Duration::from_secs(2)
                 {
+                    // If the user simply kept typing after the pasted text, keep
+                    // watching in case they still go back and fix a word.
+                    if last.starts_with(&self.expected) {
+                        continue;
+                    }
                     remember(&app, &self.expected, &last, self.generation);
                     return;
                 }

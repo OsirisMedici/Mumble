@@ -40,7 +40,7 @@ Set Custom base URL to `http://127.0.0.1:11434/v1` and model to `mumble-writing`
 
 ## Rules and diagnostics
 
-The source files [English rules](../ENGLISH_RULES.md), [grammar/punctuation guide](../ENGLISH_GRAMMAR_PUNCTUATION.md), [formatter prompt](../ENGLISH_FORMATTER_PROMPT.txt) and [punctuation prompt](../ENGLISH_PUNCTUATION_PROMPT.txt) document intended behavior. [English examples](../ENGLISH_CASES.json) and [brand examples](../BRAND_CASES.json) are specifications, not a claim that every case passes a model or microphone test.
+The source files [English rules](writing/ENGLISH_RULES.md), [grammar/punctuation guide](writing/ENGLISH_GRAMMAR_PUNCTUATION.md), [formatter prompt](writing/ENGLISH_FORMATTER_PROMPT.txt) and [punctuation prompt](writing/ENGLISH_PUNCTUATION_PROMPT.txt) document intended behavior. [English examples](writing/ENGLISH_CASES.json) and [brand examples](writing/BRAND_CASES.json) are specifications, not a claim that every case passes a model or microphone test.
 
 The native executable offers:
 

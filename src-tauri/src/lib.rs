@@ -43,8 +43,10 @@ mod native_api_contract_tests {
         let generated = std::fs::read_to_string(temporary.path()).unwrap();
         for required in [
             "set_brand_dictionary_enabled",
+            "set_brand_dictionary_entries",
             "preview_brand_dictionary",
             "brand_dictionary_enabled",
+            "brand_dictionary_entries",
         ] {
             assert!(
                 generated.contains(required),
@@ -739,6 +741,7 @@ pub fn run(cli_args: CliArgs) {
             writing_profiles::preview_writing_profile,
             writing_profiles::profile_preview_mode,
             brand_dictionary::set_brand_dictionary_enabled,
+            brand_dictionary::set_brand_dictionary_entries,
             brand_dictionary::preview_brand_dictionary,
             shortcut::change_email_formatting_enabled_setting,
             shortcut::change_chinese_script_setting,

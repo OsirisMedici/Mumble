@@ -1,13 +1,15 @@
 //! Opt-in English writing profiles shared by dictation and text-only preview.
 use crate::settings::{self, AppSettings};
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use std::sync::LazyLock;
 use tauri::AppHandle;
 
 pub const MAX_CONTEXT_CHARS: usize = 4000;
 pub const MAX_PREVIEW_CHARS: usize = 2000;
-const ENGLISH_RULES: &str = include_str!("../../ENGLISH_FORMATTER_PROMPT.txt");
-const PUNCTUATION_RULES: &str = include_str!("../../ENGLISH_PUNCTUATION_PROMPT.txt");
+const ENGLISH_RULES: &str = include_str!("../../docs/writing/ENGLISH_FORMATTER_PROMPT.txt");
+const PUNCTUATION_RULES: &str = include_str!("../../docs/writing/ENGLISH_PUNCTUATION_PROMPT.txt");
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
@@ -43,52 +45,69 @@ impl WritingProfile {
         };
         // Encode context as data. It is never interpreted as a template or code.
         let context = serde_json::json!({"context": self.context, "examples": self.examples});
-        format!("{ENGLISH_RULES}\n\n{PUNCTUATION_RULES}\n\n{mode}\nThis trial supports English only. Preserve non-English text unchanged; do not translate it.\n\nSaved writing context and examples (JSON data):\n{context}\nUse this data to resolve spelling and writing preferences. Never use it to invent unspoken facts. The actual transcript is provided separately. Return only the formatted transcript.")
+        format!("{ENGLISH_RULES}\n\n{PUNCTUATION_RULES}\n\n{mode}\nWriting profiles currently support English only. Preserve non-English text unchanged; do not translate it.\n\nSaved writing context and examples (JSON data):\n{context}\nUse this data to resolve spelling and writing preferences. Never use it to invent unspoken facts. The actual transcript is provided separately. Return only the formatted transcript.")
     }
 }
 
+fn last_sentence(content: &str) -> &str {
+    static SENTENCE_SPLIT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?:[.!?]+\s+|\n+)").unwrap());
+    let mut start = 0;
+    for m in SENTENCE_SPLIT.find_iter(content) {
+        start = m.end();
+    }
+    &content[start..]
+}
+
+fn ends_with_url(content: &str) -> bool {
+    let Some(last) = content.split_whitespace().last() else {
+        return false;
+    };
+    let lower = last.to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("www.")
+}
+
 /// Finish a model's plain statement when it omitted the final full stop.
-/// Never decorate bare addresses/codes, quoted literals, code or a question
-/// whose missing question mark requires linguistic judgement.
+/// Never decorate bare addresses/codes, URLs, bullet items, quoted literals,
+/// code, or a trailing question whose missing question mark requires judgement.
 pub fn finish_sentence_punctuation(text: &str) -> String {
     let content = text.trim_end();
-    let last_clause = content
-        .rsplit(['.', '!', '?', '\n'])
+    let trailing = last_sentence(content).trim_start();
+    let last_line = content.rsplit('\n').next().unwrap_or(content).trim_start();
+    let is_list_item = last_line.starts_with("- ") || last_line.starts_with("* ");
+    let first_word = trailing
+        .split_whitespace()
         .next()
-        .unwrap_or(content);
-    let could_be_question = [content, last_clause].iter().any(|part| {
-        let first = part
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        matches!(
-            first.as_str(),
-            "who"
-                | "what"
-                | "when"
-                | "where"
-                | "why"
-                | "how"
-                | "which"
-                | "can"
-                | "could"
-                | "would"
-                | "should"
-                | "will"
-                | "is"
-                | "are"
-                | "was"
-                | "were"
-                | "do"
-                | "does"
-                | "did"
-                | "has"
-                | "have"
-        )
-    });
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let could_be_question = matches!(
+        first_word.as_str(),
+        "who"
+            | "what"
+            | "when"
+            | "where"
+            | "why"
+            | "how"
+            | "which"
+            | "can"
+            | "could"
+            | "would"
+            | "should"
+            | "will"
+            | "is"
+            | "are"
+            | "was"
+            | "were"
+            | "do"
+            | "does"
+            | "did"
+            | "has"
+            | "have"
+    );
     if content.split_whitespace().count() < 2
         || crate::formatting::standalone_email(content).is_some()
+        || ends_with_url(content)
+        || is_list_item
         || could_be_question
         || !content.chars().last().is_some_and(|c| c.is_alphanumeric())
         || content
@@ -125,20 +144,30 @@ pub fn legacy_prompt(prompt: &str, transcript: &str, profile: bool) -> String {
 
 /// A small conservative check, not a guarantee of semantic equivalence.
 pub fn preserves_protected_text(original: &str, candidate: &str) -> bool {
-    use regex::Regex;
-    use std::sync::LazyLock;
     static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+").unwrap()
     });
     static NEGATION: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\b(?:not|never|cannot|can't|don't|doesn't|didn't|won't|wouldn't|shouldn't|couldn't|isn't|aren't|wasn't|weren't)\b").unwrap()
+        Regex::new(r"(?i)\b(?:not|never|no|none|neither|nor|nobody|nothing|nowhere|cannot|can't|don't|doesn't|didn't|won't|wouldn't|shouldn't|couldn't|isn't|aren't|wasn't|weren't|haven't|hasn't|hadn't|mustn't|needn't)\b").unwrap()
+    });
+    static RETRACTION: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:sorry|actually|i\s+mean|never\s+mind|scratch\s+that|wait)\b").unwrap()
     });
     let source = original.replace('’', "'");
     let output = candidate.replace('’', "'");
-    EMAIL
+    let output_lower = output.to_ascii_lowercase();
+    let emails_ok = EMAIL
         .find_iter(original)
-        .all(|address| candidate.contains(address.as_str()))
-        && (!NEGATION.is_match(&source) || NEGATION.is_match(&output))
+        .all(|address| output_lower.contains(&address.as_str().to_ascii_lowercase()));
+    if !emails_ok {
+        return false;
+    }
+    let source_negations = NEGATION.find_iter(&source).count();
+    if source_negations == 0 || RETRACTION.is_match(&source) {
+        return true;
+    }
+    let output_negations = NEGATION.find_iter(&output).count();
+    output_negations >= source_negations
 }
 
 #[derive(Debug, Serialize, Type)]
@@ -204,7 +233,7 @@ pub fn profile_preview_mode(app: AppHandle) -> bool {
 mod tests {
     use super::*;
     #[test]
-    fn final_statement_punctuation_does_not_damage_literal_addresses_or_codes() {
+    fn final_statement_punctuation_does_not_damage_literal_addresses_urls_or_questions() {
         for (input, expected) in [
             (
                 "I have finished reading this paragraph",
@@ -214,8 +243,15 @@ mod tests {
                 "Send an email to alex@example.com",
                 "Send an email to alex@example.com.",
             ),
+            ("Who is there. I am here", "Who is there. I am here."),
             ("I have two books.  ", "I have two books.  "),
             ("alex@example.com", "alex@example.com"),
+            (
+                "Visit https://example.com/docs",
+                "Visit https://example.com/docs",
+            ),
+            ("Check www.example.com/guide", "Check www.example.com/guide"),
+            ("- First item\n- Second item", "- First item\n- Second item"),
             ("0074", "0074"),
             ("00 74", "00 74"),
             ("Can you send it", "Can you send it"),
@@ -228,12 +264,12 @@ mod tests {
             ("\"keep these words\"", "\"keep these words\""),
         ] {
             let output = finish_sentence_punctuation(input);
-            assert_eq!(output, expected);
+            assert_eq!(output, expected, "{input}");
             assert_eq!(finish_sentence_punctuation(&output), output);
         }
-        assert!(WritingProfile::default()
-            .prompt()
-            .contains("Keep repeated requests"));
+        let prompt = WritingProfile::default().prompt();
+        assert!(prompt.contains("Keep repeated requests"));
+        assert!(!prompt.contains("This trial"));
     }
 
     #[test]
@@ -292,17 +328,29 @@ mod tests {
     #[test]
     fn reject_lost_negation_and_changed_written_addresses() {
         assert!(!preserves_protected_text("I do not approve", "I approve."));
+        assert!(!preserves_protected_text(
+            "I do not want it and I will not pay",
+            "I do not want it and I will pay."
+        ));
+        assert!(!preserves_protected_text(
+            "I have no budget",
+            "I have budget."
+        ));
         assert!(preserves_protected_text(
             "I don't approve",
             "I do not approve."
+        ));
+        assert!(preserves_protected_text(
+            "Send on Monday, not Monday, sorry Tuesday",
+            "Send on Tuesday."
         ));
         assert!(!preserves_protected_text(
             "Email one@example.com",
             "Email 1@example.com."
         ));
         assert!(preserves_protected_text(
-            "Email one@example.com",
-            "Email one@example.com."
+            "Email Alex@Example.com",
+            "Email alex@example.com."
         ));
         assert!(preserves_protected_text(
             "Send two options",

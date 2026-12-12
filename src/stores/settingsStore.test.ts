@@ -61,8 +61,22 @@ async function fixture() {
         return;
       case "get_app_settings":
       case "get_default_settings":
-        return { theme: "system", correction_learning_enabled: false };
+        return {
+          theme: "system",
+          correction_learning_enabled: false,
+          brand_dictionary_enabled: false,
+          brand_dictionary_entries: [],
+          writing_profile: {
+            enabled: false,
+            mode: "grammar_only",
+            context: "",
+            examples: "",
+          },
+        };
       case "set_correction_learning_enabled":
+      case "set_brand_dictionary_enabled":
+      case "set_brand_dictionary_entries":
+      case "set_writing_profile":
         return;
       case "check_custom_sounds":
         return { start: false, stop: false };
@@ -168,6 +182,43 @@ try {
     true,
   );
   assert.equal(learning.counts.set_correction_learning_enabled, 2);
+
+  // Brand dictionary and writing profile toggles persist through the store and
+  // roll back cleanly when the native command rejects an update.
+  await learning.store
+    .getState()
+    .updateSetting("brand_dictionary_enabled", true);
+  assert.equal(
+    learning.store.getState().settings?.brand_dictionary_enabled,
+    true,
+  );
+  learning.controls.failure = "set_writing_profile";
+  learning.controls.nativeError = true;
+  await learning.store.getState().updateSetting("writing_profile", {
+    enabled: true,
+    mode: "work_message",
+    context: "Mumble",
+    examples: "",
+  });
+  assert.equal(
+    learning.store.getState().settings?.writing_profile?.enabled,
+    false,
+  );
+  learning.controls.failure = "";
+  await learning.store.getState().updateSetting("writing_profile", {
+    enabled: true,
+    mode: "work_message",
+    context: "Mumble",
+    examples: "",
+  });
+  assert.equal(
+    learning.store.getState().settings?.writing_profile?.enabled,
+    true,
+  );
+  assert.equal(
+    learning.store.getState().settings?.writing_profile?.mode,
+    "work_message",
+  );
 
   // Either listener can fail before the other registration resolves. Rollback
   // must wait for and remove that late listener before permitting another init.

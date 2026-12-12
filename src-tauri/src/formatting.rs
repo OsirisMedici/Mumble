@@ -490,9 +490,7 @@ fn valid_email_parts(local: &str, domain: &str) -> bool {
 /// Keep surrounding sentences in the normal cleanup path.
 pub fn standalone_email(text: &str) -> Option<String> {
     let formatted = format_email_addresses(text);
-    let candidate = formatted
-        .trim()
-        .trim_end_matches(|c| matches!(c, '.' | ',' | ';' | '!' | '?'));
+    let candidate = formatted.trim().trim_end_matches(['.', ',', ';', '!', '?']);
     let address = WRITTEN_EMAIL.find(candidate)?;
     let (local, domain) = candidate.split_once('@')?;
     (address.start() == 0 && address.end() == candidate.len() && valid_email_parts(local, domain))

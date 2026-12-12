@@ -1332,6 +1332,7 @@ impl TranscriptionManager {
                         let custom_words = crate::brand_dictionary::legacy_custom_words(
                             &settings.custom_words,
                             settings.brand_dictionary_enabled,
+                            &settings.brand_dictionary_entries,
                         );
                         let family = if custom_words.is_empty() || !model_is_whisper {
                             None
@@ -1831,6 +1832,7 @@ fn post_process_transcription_text(
         let custom_words = crate::brand_dictionary::legacy_custom_words(
             &settings.custom_words,
             settings.brand_dictionary_enabled,
+            &settings.brand_dictionary_entries,
         );
         let corrected = if !custom_words.is_empty() && !custom_words_already_prompted {
             apply_custom_words(&raw, &custom_words, settings.word_correction_threshold)
@@ -1846,13 +1848,17 @@ fn post_process_transcription_text(
         );
 
         let normalized = normalize_transcription_output(&without_fillers);
-        let branded =
-            crate::brand_dictionary::format(&normalized, settings.brand_dictionary_enabled);
-        format_transcript(
-            &branded,
-            settings.number_formatting_enabled,
-            settings.email_formatting_enabled,
-        )
+        let branded = crate::brand_dictionary::format(
+            &normalized,
+            settings.brand_dictionary_enabled,
+            &settings.brand_dictionary_entries,
+        );
+        // When a writing profile is active, let the profile control contextual
+        // prose/numeric formatting instead of pre-converting words like "two"
+        // into digits before the model runs.
+        let apply_numbers = settings.number_formatting_enabled
+            && !(settings.post_process_enabled && settings.writing_profile.enabled);
+        format_transcript(&branded, apply_numbers, settings.email_formatting_enabled)
     })
 }
 
@@ -2264,6 +2270,22 @@ mod tests {
     fn brand_dictionary_owns_names_instead_of_unsafe_fuzzy_correction() {
         let settings = AppSettings {
             brand_dictionary_enabled: true,
+            brand_dictionary_entries: vec![
+                crate::brand_dictionary::BrandEntry {
+                    id: "blinkit".into(),
+                    brand: "Blinkit".into(),
+                    aliases: vec!["blanket".into()],
+                    context_words: vec!["groceries".into()],
+                    exclude_words: vec![],
+                },
+                crate::brand_dictionary::BrandEntry {
+                    id: "canva".into(),
+                    brand: "Canva".into(),
+                    aliases: vec!["canvas".into()],
+                    context_words: vec!["instagram".into()],
+                    exclude_words: vec!["paint".into()],
+                },
+            ],
             custom_words: vec!["Blinkit".into(), "Canva".into()],
             ..Default::default()
         };
@@ -2277,6 +2299,35 @@ mod tests {
             );
             assert_eq!(result, "Bring a blanket and paint on the canvas");
         }
+    }
+
+    #[test]
+    fn writing_profile_bypasses_blanket_number_formatting_before_cleanup() {
+        let mut settings = AppSettings {
+            selected_language: "en".into(),
+            number_formatting_enabled: true,
+            post_process_enabled: true,
+            ..Default::default()
+        };
+        settings.writing_profile.enabled = true;
+        let with_profile = post_process_transcription_text(
+            "I has two books".into(),
+            &settings,
+            false,
+            &OutputLanguageEvidence::UserSelected("en".into()),
+            &languages(&["en"]),
+        );
+        assert_eq!(with_profile, "I has two books");
+
+        settings.writing_profile.enabled = false;
+        let without_profile = post_process_transcription_text(
+            "I has two books".into(),
+            &settings,
+            false,
+            &OutputLanguageEvidence::UserSelected("en".into()),
+            &languages(&["en"]),
+        );
+        assert_eq!(without_profile, "I has 2 books");
     }
     use super::*;
 
@@ -2617,22 +2668,45 @@ mod tests {
     }
 
     #[test]
-    fn final_transcript_repairs_voice_variants_and_split_email_without_rewriting_literals() {
+    fn final_transcript_repairs_configured_brands_and_split_email_without_rewriting_literals() {
         let settings = AppSettings {
             selected_language: "en".into(),
             brand_dictionary_enabled: true,
+            brand_dictionary_entries: vec![
+                crate::brand_dictionary::BrandEntry {
+                    id: "blinkit".into(),
+                    brand: "Blinkit".into(),
+                    aliases: vec!["blinket".into(), "blanket".into()],
+                    context_words: vec!["groceries".into()],
+                    exclude_words: vec!["bring".into()],
+                },
+                crate::brand_dictionary::BrandEntry {
+                    id: "zomato".into(),
+                    brand: "Zomato".into(),
+                    aliases: vec!["tomato".into()],
+                    context_words: vec!["dinner".into()],
+                    exclude_words: vec!["soup".into()],
+                },
+                crate::brand_dictionary::BrandEntry {
+                    id: "canva".into(),
+                    brand: "Canva".into(),
+                    aliases: vec!["canvas".into()],
+                    context_words: vec!["instagram".into()],
+                    exclude_words: vec!["paint".into(), "resize".into()],
+                },
+            ],
             email_formatting_enabled: true,
             filler_word_removal_enabled: false,
             ..Default::default()
         };
         for (input, expected) in [
             (
-                "Order groceries from Blinkit and blink me blanket order dinner from tomato and Swiggy buy a blanket from Amazon create an Instagram post on Canva paint on the Canvas and resize the canvas open Chalk and Crayon and email me on Alex smith211@example.com.",
-                "Order groceries from Blinkit and bring me a blanket order dinner from Zomato and Swiggy buy a blanket from Amazon create an Instagram post on Canva paint on the Canvas and resize the canvas open Chalk and Crayon and email me on alexsmith211@example.com.",
+                "order groceries from blinket. Bring me a blanket. Order dinner from tomato. Send an email on Alex smith211@example.com.",
+                "order groceries from Blinkit. Bring me a blanket. Order dinner from Zomato. Send an email on alexsmith211@example.com.",
             ),
             (
-                "order groceries from blinket and bring me a blanket. Order dinner from tomato and Swiggy. Send an email on Alex smith211@example.com.",
-                "order groceries from Blinkit and bring me a blanket. Order dinner from Zomato and Swiggy. Send an email on alexsmith211@example.com.",
+                "Create an Instagram post in canvas. Paint on the canvas. Contact Alex smith211@example.com.",
+                "Create an Instagram post in Canva. Paint on the canvas. Contact Alex smith211@example.com.",
             ),
             (
                 "Buy a tomato and a blanket from Amazon. Paint on the canvas. Contact Alex smith211@example.com.",

@@ -12,6 +12,7 @@ use tauri_plugin_store::StoreExt;
 mod macos;
 
 const LIMIT: usize = 200;
+const MAX_PHRASE_WORDS: usize = 3;
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 static STORE_LOCK: Mutex<()> = Mutex::new(());
 static STATUS: Mutex<&str> = Mutex::new("idle");
@@ -171,62 +172,82 @@ fn is_function_word(word: &str) -> bool {
     )
 }
 
-fn lexical(word: &str) -> bool {
-    (2..=48).contains(&word.chars().count())
+fn is_number_word(word: &str) -> bool {
+    matches!(
+        word.to_lowercase().as_str(),
+        "zero"
+            | "one"
+            | "two"
+            | "three"
+            | "four"
+            | "five"
+            | "six"
+            | "seven"
+            | "eight"
+            | "nine"
+            | "ten"
+            | "eleven"
+            | "twelve"
+            | "thirteen"
+            | "fourteen"
+            | "fifteen"
+            | "sixteen"
+            | "seventeen"
+            | "eighteen"
+            | "nineteen"
+            | "twenty"
+            | "thirty"
+            | "forty"
+            | "fifty"
+            | "sixty"
+            | "seventy"
+            | "eighty"
+            | "ninety"
+            | "hundred"
+            | "thousand"
+            | "million"
+            | "billion"
+            | "lakh"
+            | "crore"
+            | "first"
+            | "second"
+            | "third"
+            | "fourth"
+            | "fifth"
+            | "sixth"
+            | "seventh"
+            | "eighth"
+            | "ninth"
+            | "tenth"
+    )
+}
+
+fn lexical_token(word: &str) -> bool {
+    (1..=48).contains(&word.chars().count())
         && word.chars().all(|c| c.is_alphabetic() || "'’-".contains(c))
-        && !is_function_word(word)
-        && !matches!(
-            word.to_lowercase().as_str(),
-            "zero"
-                | "one"
-                | "two"
-                | "three"
-                | "four"
-                | "five"
-                | "six"
-                | "seven"
-                | "eight"
-                | "nine"
-                | "ten"
-                | "eleven"
-                | "twelve"
-                | "thirteen"
-                | "fourteen"
-                | "fifteen"
-                | "sixteen"
-                | "seventeen"
-                | "eighteen"
-                | "nineteen"
-                | "twenty"
-                | "thirty"
-                | "forty"
-                | "fifty"
-                | "sixty"
-                | "seventy"
-                | "eighty"
-                | "ninety"
-                | "hundred"
-                | "thousand"
-                | "million"
-                | "billion"
-                | "lakh"
-                | "crore"
-                | "first"
-                | "second"
-                | "third"
-                | "fourth"
-                | "fifth"
-                | "sixth"
-                | "seventh"
-                | "eighth"
-                | "ninth"
-                | "tenth"
-        )
+        && !is_number_word(word)
+}
+
+fn lexical_phrase(phrase: &str) -> bool {
+    let words: Vec<_> = phrase.split_whitespace().collect();
+    if !(1..=MAX_PHRASE_WORDS).contains(&words.len()) {
+        return false;
+    }
+    if words.len() == 1 {
+        let word = words[0];
+        word.chars().count() >= 2 && lexical_token(word) && !is_function_word(word)
+    } else {
+        phrase.chars().count() <= 96
+            && words.iter().all(|w| lexical_token(w))
+            && words
+                .iter()
+                .any(|w| w.chars().count() >= 2 && !is_function_word(w))
+    }
 }
 
 fn valid_entry(entry: &LearnedCorrection) -> bool {
-    lexical(&entry.heard)
-        && lexical(&entry.corrected)
+    lexical_phrase(&entry.heard)
+        && lexical_phrase(&entry.corrected)
         && entry.heard != entry.corrected
         && entry.before.len() <= 2
         && entry.after.len() <= 2
@@ -280,86 +301,210 @@ fn context(text: &str, start: usize, end: usize) -> (Vec<String>, Vec<String>) {
 }
 
 /// Reject sentence rewrites, insertions, deletions, numbers, addresses and code.
-/// Same-length token sequences permit a few independent spelling corrections.
+/// Supports up to 3 independent single-word replacements on same-length edits,
+/// or a single localized multi-word phrase correction (1..=3 words on each side,
+/// such as "blink it" -> "Blinkit" or "chokran" -> "Chalk and Crayon").
+#[cfg(any(target_os = "macos", test))]
 fn learn(original: &str, edited: &str) -> Vec<LearnedCorrection> {
     let old: Vec<_> = WORDS.find_iter(original).collect();
     let new: Vec<_> = WORDS.find_iter(edited).collect();
-    if old.len() != new.len() || old.is_empty() || original.len() > 8000 || edited.len() > 8000 {
+    if old.is_empty() || new.is_empty() || original.len() > 8000 || edited.len() > 8000 {
         return vec![];
     }
-    // Everything between words must stay identical. A rewrite or punctuation
-    // edit is not evidence of a vocabulary correction.
-    let gaps = |text: &str, words: &[regex::Match<'_>]| -> Vec<String> {
-        let mut cursor = 0;
-        let mut result = vec![];
-        for word in words {
-            result.push(text[cursor..word.start()].to_string());
-            cursor = word.end();
+
+    if old.len() == new.len() {
+        let gaps = |text: &str, words: &[regex::Match<'_>]| -> Vec<String> {
+            let mut cursor = 0;
+            let mut result = vec![];
+            for word in words {
+                result.push(text[cursor..word.start()].to_string());
+                cursor = word.end();
+            }
+            result.push(text[cursor..].to_string());
+            result
+        };
+        if gaps(original, &old) == gaps(edited, &new) {
+            let changes: Vec<_> = old
+                .iter()
+                .zip(&new)
+                .filter(|(a, b)| a.as_str() != b.as_str())
+                .collect();
+            if changes.is_empty() || changes.len() > 3 {
+                return vec![];
+            }
+            if changes.iter().any(|(a, b)| {
+                !lexical_phrase(a.as_str())
+                    || !lexical_phrase(b.as_str())
+                    || protected(original, a.start(), a.end())
+                    || protected(edited, b.start(), b.end())
+            }) {
+                return vec![];
+            }
+            return changes
+                .into_iter()
+                .filter_map(|(a, b)| {
+                    let (before, after) = context(original, a.start(), a.end());
+                    let entry = LearnedCorrection {
+                        id: String::new(),
+                        heard: a.as_str().into(),
+                        corrected: b.as_str().into(),
+                        before,
+                        after,
+                    };
+                    valid_entry(&entry).then_some(entry)
+                })
+                .collect();
         }
-        result.push(text[cursor..].to_string());
-        result
-    };
-    if gaps(original, &old) != gaps(edited, &new) {
-        return vec![];
     }
-    let changes: Vec<_> = old
-        .iter()
-        .zip(&new)
-        .filter(|(a, b)| a.as_str() != b.as_str())
-        .collect();
-    if changes.len() > 3
-        || changes.iter().any(|(a, b)| {
-            !lexical(a.as_str())
-                || !lexical(b.as_str())
-                || protected(original, a.start(), a.end())
-                || protected(edited, b.start(), b.end())
-        })
+
+    // Localized phrase edit (e.g., "blink it" -> "Blinkit").
+    let mut prefix = 0;
+    while prefix < old.len() && prefix < new.len() && old[prefix].as_str() == new[prefix].as_str() {
+        prefix += 1;
+    }
+    let mut suffix = 0;
+    while suffix < old.len().saturating_sub(prefix)
+        && suffix < new.len().saturating_sub(prefix)
+        && old[old.len() - 1 - suffix].as_str() == new[new.len() - 1 - suffix].as_str()
+    {
+        suffix += 1;
+    }
+    let old_end = old.len() - suffix;
+    let new_end = new.len() - suffix;
+    let old_span_len = old_end.saturating_sub(prefix);
+    let new_span_len = new_end.saturating_sub(prefix);
+    if !(1..=MAX_PHRASE_WORDS).contains(&old_span_len)
+        || !(1..=MAX_PHRASE_WORDS).contains(&new_span_len)
     {
         return vec![];
     }
-    changes
-        .into_iter()
-        .filter_map(|(a, b)| {
-            if protected(original, a.start(), a.end()) || protected(edited, b.start(), b.end()) {
-                return None;
-            }
-            let (before, after) = context(original, a.start(), a.end());
-            let entry = LearnedCorrection {
-                id: String::new(),
-                heard: a.as_str().into(),
-                corrected: b.as_str().into(),
-                before,
-                after,
-            };
-            valid_entry(&entry).then_some(entry)
-        })
+
+    let old_start_byte = old[prefix].start();
+    let old_end_byte = old[old_end - 1].end();
+    let new_start_byte = new[prefix].start();
+    let new_end_byte = new[new_end - 1].end();
+
+    // Everything outside the replaced phrase must match byte-for-byte.
+    if original[..old_start_byte] != edited[..new_start_byte]
+        || original[old_end_byte..] != edited[new_end_byte..]
+    {
+        return vec![];
+    }
+    let heard = &original[old_start_byte..old_end_byte];
+    let corrected = &edited[new_start_byte..new_end_byte];
+    // Reject punctuation changes inside the phrase span.
+    if !heard
+        .chars()
+        .all(|c| c.is_alphabetic() || c == ' ' || "'’-".contains(c))
+        || !corrected
+            .chars()
+            .all(|c| c.is_alphabetic() || c == ' ' || "'’-".contains(c))
+    {
+        return vec![];
+    }
+    if protected(original, old_start_byte, old_end_byte)
+        || protected(edited, new_start_byte, new_end_byte)
+    {
+        return vec![];
+    }
+    let heard_norm = heard.split_whitespace().collect::<Vec<_>>().join(" ");
+    let corrected_norm = corrected.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Multi-word <-> single-word edits must either introduce a capitalized
+    // proper noun/brand or be a close split/merge of the same word (e.g.,
+    // "on boarding" -> "onboarding"), preventing prose rewrites like
+    // "old" -> "some nice" from being learned.
+    let heard_compact: String = heard_norm
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect();
+    let corrected_compact: String = corrected_norm
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect();
+    let introduces_proper_name = corrected_norm
+        .split_whitespace()
+        .any(|w| w.chars().next().is_some_and(char::is_uppercase));
+    let close_split_or_merge =
+        strsim::normalized_levenshtein(&heard_compact, &corrected_compact) >= 0.65;
+    if !introduces_proper_name && !close_split_or_merge {
+        return vec![];
+    }
+    let (before, after) = context(original, old_start_byte, old_end_byte);
+    let entry = LearnedCorrection {
+        id: String::new(),
+        heard: heard_norm,
+        corrected: corrected_norm,
+        before,
+        after,
+    };
+    valid_entry(&entry).then_some(entry).into_iter().collect()
+}
+
+fn heard_words(entry: &LearnedCorrection) -> Vec<String> {
+    entry
+        .heard
+        .split_whitespace()
+        .map(|w| w.to_lowercase())
         .collect()
 }
 
 fn apply_entries(text: &str, entries: &[LearnedCorrection]) -> String {
+    let words: Vec<_> = WORDS.find_iter(text).collect();
+    if words.is_empty() || entries.is_empty() {
+        return text.to_string();
+    }
+    let lower_words: Vec<String> = words.iter().map(|w| w.as_str().to_lowercase()).collect();
     let mut result = String::with_capacity(text.len());
     let mut cursor = 0;
-    for word in WORDS.find_iter(text) {
-        if protected(text, word.start(), word.end()) {
-            continue;
+    let mut i = 0;
+
+    while i < words.len() {
+        let mut matched: Option<(usize, &str)> = None;
+        for span_len in (1..=MAX_PHRASE_WORDS).rev() {
+            if i + span_len > words.len() {
+                continue;
+            }
+            let start = words[i].start();
+            let end = words[i + span_len - 1].end();
+            // Multi-word matches require only whitespace between matched tokens.
+            let internal_whitespace_only = (i..i + span_len - 1).all(|k| {
+                text[words[k].end()..words[k + 1].start()]
+                    .chars()
+                    .all(|c| c == ' ' || c == '\t')
+            });
+            if !internal_whitespace_only || protected(text, start, end) {
+                continue;
+            }
+            let slice = &lower_words[i..i + span_len];
+            let (before, after) = context(text, start, end);
+            let replacements: Vec<_> = entries
+                .iter()
+                .filter(|e| {
+                    valid_entry(e)
+                        && heard_words(e) == slice
+                        && (e.before.is_empty() || before.ends_with(&e.before))
+                        && (e.after.is_empty() || after.starts_with(&e.after))
+                })
+                .collect();
+            if let Some(entry) = replacements
+                .first()
+                .filter(|first| replacements.iter().all(|e| e.corrected == first.corrected))
+            {
+                matched = Some((span_len, entry.corrected.as_str()));
+                break;
+            }
         }
-        let (before, after) = context(text, word.start(), word.end());
-        let replacements: Vec<_> = entries
-            .iter()
-            .filter(|e| {
-                valid_entry(e)
-                    && e.heard.eq_ignore_ascii_case(word.as_str())
-                    && (e.before.is_empty() || before.ends_with(&e.before))
-                    && (e.after.is_empty() || after.starts_with(&e.after))
-            })
-            .collect();
-        if let Some(entry) = replacements
-            .first()
-            .filter(|first| replacements.iter().all(|e| e.corrected == first.corrected))
-        {
-            result.push_str(&text[cursor..word.start()]);
-            result.push_str(&entry.corrected);
-            cursor = word.end();
+        if let Some((span_len, replacement)) = matched {
+            let start = words[i].start();
+            let end = words[i + span_len - 1].end();
+            result.push_str(&text[cursor..start]);
+            result.push_str(replacement);
+            cursor = end;
+            i += span_len;
+        } else {
+            i += 1;
         }
     }
     result.push_str(&text[cursor..]);
@@ -389,7 +534,7 @@ fn remember(app: &AppHandle, original: &str, edited: &str, generation: u64) {
     let mut values = entries(app);
     for mut entry in learned {
         values.retain(|e| {
-            !(e.heard.eq_ignore_ascii_case(&entry.heard)
+            !(e.heard.to_lowercase() == entry.heard.to_lowercase()
                 && e.before == entry.before
                 && e.after == entry.after)
         });
@@ -441,6 +586,41 @@ mod tests {
             "Please order groceries from Blinkit!"
         );
         assert_eq!(apply_entries("Open Plinket.", &e), "Open Plinket.");
+    }
+    #[test]
+    fn learns_multi_word_and_unicode_corrections() {
+        let split_to_single = learn(
+            "Order groceries from blink it.",
+            "Order groceries from Blinkit.",
+        );
+        assert_eq!(split_to_single.len(), 1);
+        assert_eq!(split_to_single[0].heard, "blink it");
+        assert_eq!(split_to_single[0].corrected, "Blinkit");
+        assert_eq!(
+            apply_entries(
+                "Please order groceries from Blink It now.",
+                &split_to_single
+            ),
+            "Please order groceries from Blinkit now."
+        );
+        assert_eq!(
+            apply_entries("Just blink it twice.", &split_to_single),
+            "Just blink it twice."
+        );
+
+        let single_to_multi = learn("Open chokran now.", "Open Chalk and Crayon now.");
+        assert_eq!(single_to_multi.len(), 1);
+        assert_eq!(
+            apply_entries("Open CHOKRAN now.", &single_to_multi),
+            "Open Chalk and Crayon now."
+        );
+
+        let unicode = learn("Meet Café owner.", "Meet Kafe owner.");
+        assert_eq!(unicode.len(), 1);
+        assert_eq!(
+            apply_entries("Meet café owner.", &unicode),
+            "Meet Kafe owner."
+        );
     }
     #[test]
     fn ordinary_words_keep_their_meaning() {
