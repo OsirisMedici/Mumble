@@ -55,12 +55,21 @@ jobs:
         run: cargo clippy --locked --release --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
       - name: Build Windows setup executable
         run: bun run tauri build --target x86_64-pc-windows-msvc --bundles nsis -- --locked
-      - name: Test native formatting on Windows
+      - name: Test native text and writing modules on Windows
         shell: pwsh
         run: |
           $env:PATH = "$PWD/src-tauri/transcribe-libs;$env:PATH"
-          cargo test --locked --release --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc --lib formatting
-          if ($LASTEXITCODE -ne 0) { throw 'Windows formatting tests failed' }
+          $json = cargo test --locked --release --no-run --message-format=json --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc --lib
+          if ($LASTEXITCODE -ne 0) { throw 'Windows test build failed' }
+          $exe = ($json | ConvertFrom-Json | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.kind -contains 'lib' -and $_.executable } | Select-Object -Last 1).executable
+          if (-not $exe) { throw 'Could not locate compiled Windows unit test executable' }
+          $exeDir = Split-Path -Parent $exe
+          # Windows resolves System32 before PATH; co-locate staged runtime DLLs beside the test binary.
+          Copy-Item "$PWD/src-tauri/transcribe-libs/*.dll" $exeDir -Force
+          foreach ($suite in @('formatting', 'brand_dictionary', 'writing_profiles', 'correction_memory', 'live_cleanup')) {
+            & $exe $suite
+            if ($LASTEXITCODE -ne 0) { throw "Windows native tests failed for $suite" }
+          }
       - name: Install and verify the packaged app
         shell: pwsh
         run: ./scripts/ci/verify-windows.ps1

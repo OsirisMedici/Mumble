@@ -4,11 +4,13 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppSettings as Settings,
   AudioDevice,
+  BrandEntry,
   ChineseScript,
   TranscribeAcceleratorSetting,
   OrtAcceleratorSetting,
   ShortcutActivation,
   VadBackend,
+  WritingProfile,
 } from "@/bindings";
 import { commands } from "@/bindings";
 import { toast } from "sonner";
@@ -138,6 +140,18 @@ const settingUpdaters: {
     commands.changeOverlayPositionSetting(value as string),
   debug_mode: (value) => commands.changeDebugModeSetting(value as boolean),
   custom_words: (value) => commands.updateCustomWords(value as string[]),
+  brand_dictionary_enabled: (value) =>
+    commands.setBrandDictionaryEnabled(value as boolean),
+  brand_dictionary_entries: async (value) => {
+    const result = await commands.setBrandDictionaryEntries(
+      value as BrandEntry[],
+    );
+    if (result.status === "error") throw new Error(result.error);
+  },
+  writing_profile: async (value) => {
+    const result = await commands.setWritingProfile(value as WritingProfile);
+    if (result.status === "error") throw new Error(result.error);
+  },
   correction_learning_enabled: async (value) => {
     const result = await commands.setCorrectionLearningEnabled(
       value as boolean,

@@ -441,6 +441,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub brand_dictionary_enabled: bool,
     #[serde(default)]
+    pub brand_dictionary_entries: Vec<crate::brand_dictionary::BrandEntry>,
+    #[serde(default)]
     pub correction_learning_enabled: bool,
     #[serde(default)]
     pub model_unload_timeout: ModelUnloadTimeout,
@@ -987,6 +989,7 @@ pub fn get_default_settings() -> AppSettings {
         log_level: default_log_level(),
         custom_words: Vec::new(),
         brand_dictionary_enabled: false,
+        brand_dictionary_entries: Vec::new(),
         correction_learning_enabled: false,
         model_unload_timeout: ModelUnloadTimeout::default(),
         word_correction_threshold: default_word_correction_threshold(),

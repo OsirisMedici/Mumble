@@ -2,7 +2,9 @@
 //! Results are reusable only for the exact final transcript and settings.
 //! Never stitch independently rewritten fragments or paste a live draft.
 use crate::actions::ProcessedTranscription;
+use crate::brand_dictionary::BrandEntry;
 use crate::settings::AppSettings;
+use crate::writing_profiles::WritingProfile;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
@@ -19,9 +21,55 @@ struct State {
     session: Option<Session>,
 }
 
+/// Focused comparison key containing only settings that affect cleanup output.
+/// Avoids serializing API keys or unrelated settings every 200 ms.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CleanupKey {
+    post_process_enabled: bool,
+    provider_id: String,
+    provider_base_url: String,
+    provider_model: String,
+    writing_profile: WritingProfile,
+    brand_dictionary_enabled: bool,
+    brand_dictionary_entries: Vec<BrandEntry>,
+    email_formatting_enabled: bool,
+    number_formatting_enabled: bool,
+    filler_word_removal_enabled: bool,
+    custom_words: Vec<String>,
+    selected_language: String,
+}
+
+impl CleanupKey {
+    fn from_settings(settings: &AppSettings) -> Self {
+        let provider_base_url = settings
+            .active_post_process_provider()
+            .map(|p| p.base_url.clone())
+            .unwrap_or_default();
+        let provider_model = settings
+            .post_process_models
+            .get(&settings.post_process_provider_id)
+            .cloned()
+            .unwrap_or_default();
+        Self {
+            post_process_enabled: settings.post_process_enabled,
+            provider_id: settings.post_process_provider_id.clone(),
+            provider_base_url,
+            provider_model,
+            writing_profile: settings.writing_profile.clone(),
+            brand_dictionary_enabled: settings.brand_dictionary_enabled,
+            brand_dictionary_entries: settings.brand_dictionary_entries.clone(),
+            email_formatting_enabled: settings.email_formatting_enabled,
+            number_formatting_enabled: settings.number_formatting_enabled,
+            filler_word_removal_enabled: settings.filler_word_removal_enabled,
+            custom_words: settings.custom_words.clone(),
+            selected_language: settings.selected_language.clone(),
+        }
+    }
+}
+
 struct Session {
     settings: AppSettings,
-    key: serde_json::Value,
+    key: CleanupKey,
     latest: String,
     changed_at: Instant,
     job: Option<Job>,
@@ -31,7 +79,7 @@ struct Session {
 
 pub struct Job {
     input: String,
-    key: serde_json::Value,
+    key: CleanupKey,
     handle: Option<tauri::async_runtime::JoinHandle<ProcessedTranscription>>,
 }
 
@@ -54,15 +102,9 @@ impl Job {
         result
     }
 
-    fn matches(&self, text: &str, key: &serde_json::Value) -> bool {
+    fn matches(&self, text: &str, key: &CleanupKey) -> bool {
         self.input == text && self.key == *key
     }
-}
-
-fn settings_key(settings: &AppSettings) -> serde_json::Value {
-    // Transient only, never logged or persisted. Include every setting so a
-    // provider, prompt, dictionary, language or formatting change invalidates it.
-    serde_json::to_value(settings).unwrap_or_default()
 }
 
 fn eligible(settings: &AppSettings) -> bool {
@@ -88,10 +130,10 @@ fn ready(session: &Session, now: Instant) -> bool {
         && session.latest.len() >= 16
         && session.latest.split_whitespace().count() >= 3
         && now.duration_since(session.changed_at) >= QUIET
-        && session.job.as_ref().is_none_or(|job| {
-            job.input != session.latest
-                && job.handle.as_ref().is_none_or(|h| h.inner().is_finished())
-        })
+        && session
+            .job
+            .as_ref()
+            .is_none_or(|job| job.input != session.latest)
 }
 
 pub fn begin(app: &AppHandle, settings: AppSettings) {
@@ -105,7 +147,7 @@ pub fn begin(app: &AppHandle, settings: AppSettings) {
         };
         state.generation = state.generation.wrapping_add(1);
         state.session = eligible(&settings).then(|| Session {
-            key: settings_key(&settings),
+            key: CleanupKey::from_settings(&settings),
             settings,
             latest: String::new(),
             changed_at: Instant::now(),
@@ -122,7 +164,7 @@ pub fn begin(app: &AppHandle, settings: AppSettings) {
     tauri::async_runtime::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_millis(200)).await;
-            let current_key = settings_key(&crate::settings::get_settings(&app));
+            let current_key = CleanupKey::from_settings(&crate::settings::get_settings(&app));
             let Ok(mut state) = shared.lock() else {
                 return;
             };
@@ -147,6 +189,7 @@ pub fn begin(app: &AppHandle, settings: AppSettings) {
                 session.started + 1,
                 input.len()
             );
+            // Replacing session.job drops any obsolete in-flight job and aborts it.
             session.job = Some(Job {
                 input,
                 key: session.key.clone(),
@@ -170,7 +213,7 @@ pub fn update(app: &AppHandle, text: &str, settings: &AppSettings) {
     let Some(session) = state.session.as_mut() else {
         return;
     };
-    if session.key != settings_key(settings) {
+    if session.key != CleanupKey::from_settings(settings) {
         state.session = None;
         return;
     }
@@ -186,7 +229,7 @@ pub fn take(app: &AppHandle, final_text: &str, settings: &AppSettings) -> Option
     state.generation = state.generation.wrapping_add(1);
     let mut session = state.session.take()?;
     let job = session.job.take()?;
-    if job.matches(final_text, &settings_key(settings)) {
+    if job.matches(final_text, &CleanupKey::from_settings(settings)) {
         log::debug!(
             "Live cleanup: reusing exact final draft (ready={})",
             job.handle.as_ref().is_some_and(|h| h.inner().is_finished())
@@ -210,9 +253,14 @@ pub fn cancel(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn default_key() -> CleanupKey {
+        CleanupKey::from_settings(&crate::settings::get_default_settings())
+    }
+
     #[test]
     fn exact_final_text_and_settings_are_required() {
-        let key = serde_json::json!({"email":true,"prompt":"original"});
+        let key = default_key();
         let job = Job {
             input: "Send to jane211@gmail.com".into(),
             key: key.clone(),
@@ -228,11 +276,11 @@ mod tests {
         ] {
             assert!(!job.matches(text, &key));
         }
-        assert!(!job.matches(
-            &job.input,
-            &serde_json::json!({"email":false,"prompt":"original"})
-        ));
+        let mut changed_settings = crate::settings::get_default_settings();
+        changed_settings.email_formatting_enabled = !changed_settings.email_formatting_enabled;
+        assert!(!job.matches(&job.input, &CleanupKey::from_settings(&changed_settings)));
     }
+
     #[test]
     fn disabled_profiles_and_remote_providers_never_speculate() {
         let mut settings = crate::settings::get_default_settings();
@@ -261,12 +309,13 @@ mod tests {
             assert!(!eligible(&settings));
         }
     }
+
     #[test]
-    fn drafts_are_debounced_rate_limited_and_not_repeated() {
+    fn drafts_are_debounced_rate_limited_and_replace_stale_inflight_jobs() {
         let now = Instant::now();
         let settings = crate::settings::get_default_settings();
         let mut session = Session {
-            key: settings_key(&settings),
+            key: CleanupKey::from_settings(&settings),
             settings,
             latest: "Order groceries from Blinkit".into(),
             changed_at: now,
@@ -312,9 +361,10 @@ mod tests {
                     std::future::pending::<ProcessedTranscription>().await
                 });
                 started_rx.await.unwrap();
+                let key = default_key();
                 let job = Job {
                     input: "Old draft".into(),
-                    key: serde_json::Value::Null,
+                    key: key.clone(),
                     handle: Some(handle),
                 };
                 if cancel_wait {
@@ -326,7 +376,7 @@ mod tests {
                     );
                 } else {
                     // A revised final transcript must dispose of its stale job.
-                    assert!(!job.matches("Revised final draft", &serde_json::Value::Null));
+                    assert!(!job.matches("Revised final draft", &key));
                     drop(job);
                 }
                 tokio::time::timeout(Duration::from_secs(1), async {
@@ -351,12 +401,13 @@ mod tests {
                     post_process_prompt: None,
                 }
             });
+            let key = default_key();
             let job = Job {
                 input: "Original fallback".into(),
-                key: serde_json::Value::Null,
+                key: key.clone(),
                 handle: Some(handle),
             };
-            assert!(job.matches("Original fallback", &serde_json::Value::Null));
+            assert!(job.matches("Original fallback", &key));
             let result = job.result().await.unwrap();
             assert_eq!(result.final_text, "Original fallback");
             assert!(result.post_processed_text.is_none());

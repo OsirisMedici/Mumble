@@ -5,6 +5,9 @@ on:
     paths:
       - src-tauri/src/audio_toolkit/text.rs
       - src-tauri/src/formatting.rs
+      - src-tauri/src/brand_dictionary.rs
+      - src-tauri/src/writing_profiles.rs
+      - src-tauri/src/correction_memory.rs
       - .github/workflows/text-tests.yml
   workflow_dispatch:
 

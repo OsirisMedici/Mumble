@@ -406,7 +406,12 @@ pub(crate) async fn process_output_with_settings(
         should_process_output(settings, post_process),
     )
     .await;
-    finish_brand_output(result, &prepared, settings.brand_dictionary_enabled)
+    finish_brand_output(
+        result,
+        &prepared,
+        settings.brand_dictionary_enabled,
+        &settings.brand_dictionary_entries,
+    )
 }
 
 pub(crate) async fn process_live_output(
@@ -432,7 +437,11 @@ pub(crate) async fn process_live_output(
 }
 
 fn prepare_transcription(transcription: &str, settings: &AppSettings) -> String {
-    let brands = crate::brand_dictionary::format(transcription, settings.brand_dictionary_enabled);
+    let brands = crate::brand_dictionary::format(
+        transcription,
+        settings.brand_dictionary_enabled,
+        &settings.brand_dictionary_entries,
+    );
     // Resolve clear spoken addresses before the model sees them. The existing
     // protected-text checks can then reject any cleanup that changes digits,
     // spelling or domain. Do not apply the blanket number setting to prose here.
@@ -443,12 +452,13 @@ fn finish_brand_output(
     mut result: ProcessedTranscription,
     prepared: &str,
     enabled: bool,
+    entries: &[crate::brand_dictionary::BrandEntry],
 ) -> ProcessedTranscription {
-    if !enabled {
+    if !enabled || entries.is_empty() {
         return result;
     }
-    let candidate = crate::brand_dictionary::format(&result.final_text, true);
-    if crate::brand_dictionary::cleanup_preserves_dictionary(prepared, &candidate) {
+    let candidate = crate::brand_dictionary::format(&result.final_text, true, entries);
+    if crate::brand_dictionary::cleanup_preserves_dictionary(prepared, &candidate, entries) {
         result.final_text = candidate.clone();
         if let Some(text) = result.post_processed_text.as_mut() {
             *text = candidate;
@@ -1057,12 +1067,40 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
 mod tests {
     #[test]
     fn brand_cleanup_guard_keeps_ordinary_words_and_resolved_brands() {
+        let entries = vec![
+            crate::brand_dictionary::BrandEntry {
+                id: "blinkit".into(),
+                brand: "Blinkit".into(),
+                aliases: vec!["blanket".into()],
+                context_words: vec!["groceries".into()],
+                exclude_words: vec![],
+            },
+            crate::brand_dictionary::BrandEntry {
+                id: "canva".into(),
+                brand: "Canva".into(),
+                aliases: vec!["canvas".into()],
+                context_words: vec!["instagram".into()],
+                exclude_words: vec!["paint".into()],
+            },
+            crate::brand_dictionary::BrandEntry {
+                id: "zomato".into(),
+                brand: "Zomato".into(),
+                aliases: vec!["tomato".into()],
+                context_words: vec!["dinner".into()],
+                exclude_words: vec![],
+            },
+        ];
         let wrong = super::ProcessedTranscription {
             final_text: "Bring Blinkit and paint on Canva.".into(),
             post_processed_text: Some("Bring Blinkit and paint on Canva.".into()),
             post_process_prompt: Some("cleanup".into()),
         };
-        let result = super::finish_brand_output(wrong, "Bring a blanket and paint on canvas", true);
+        let result = super::finish_brand_output(
+            wrong,
+            "Bring a blanket and paint on canvas",
+            true,
+            &entries,
+        );
         assert_eq!(result.final_text, "Bring a blanket and paint on canvas");
         assert!(result.post_processed_text.is_none());
         let valid = super::ProcessedTranscription {
@@ -1074,11 +1112,26 @@ mod tests {
             valid,
             "Order groceries from Blinkit and bring a blanket",
             true,
+            &entries,
         );
         assert_eq!(
             result.final_text,
             "Order groceries from Blinkit. Bring a blanket."
         );
+        assert!(result.post_processed_text.is_some());
+        // Explicit retractions that remove a configured brand must still pass.
+        let retraction = super::ProcessedTranscription {
+            final_text: "Order groceries from Zomato.".into(),
+            post_processed_text: Some("Order groceries from Zomato.".into()),
+            post_process_prompt: None,
+        };
+        let result = super::finish_brand_output(
+            retraction,
+            "Order groceries from Blinkit, sorry, Zomato",
+            true,
+            &entries,
+        );
+        assert_eq!(result.final_text, "Order groceries from Zomato.");
         assert!(result.post_processed_text.is_some());
     }
     use super::{

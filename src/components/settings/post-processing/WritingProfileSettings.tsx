@@ -15,7 +15,7 @@ const EMPTY: WritingProfile = {
 
 export const WritingProfileSettings = () => {
   const { t } = useTranslation();
-  const { getSetting, refreshSettings } = useSettings();
+  const { getSetting, updateSetting, isUpdating } = useSettings();
   const saved = getSetting("writing_profile") ?? EMPTY;
   const cleanupEnabled = getSetting("post_process_enabled") ?? false;
   const provider = getSetting("post_process_provider_id");
@@ -31,8 +31,9 @@ export const WritingProfileSettings = () => {
   const [error, setError] = useState(false);
   const generation = useRef(0);
   const active = useRef(true);
+  const toggleBusy = isUpdating("writing_profile");
+
   const dirty =
-    draft.enabled !== saved.enabled ||
     draft.mode !== saved.mode ||
     draft.context !== saved.context ||
     draft.examples !== saved.examples;
@@ -52,7 +53,7 @@ export const WritingProfileSettings = () => {
     setError(false);
   }, [
     text,
-    draft.enabled,
+    saved.enabled,
     draft.mode,
     draft.context,
     draft.examples,
@@ -70,13 +71,28 @@ export const WritingProfileSettings = () => {
     };
   }, []);
 
+  const toggleEnabled = async (enabled: boolean) => {
+    setError(false);
+    const nextProfile: WritingProfile = {
+      ...saved,
+      enabled,
+    };
+    setDraft((value) => ({ ...value, enabled }));
+    try {
+      await updateSetting("writing_profile", nextProfile);
+    } catch {
+      if (active.current) setError(true);
+    }
+  };
+
   const save = async () => {
     setSaving(true);
     setError(false);
     try {
-      const response = await commands.setWritingProfile(draft);
-      if (response.status === "error") throw new Error(response.error);
-      await refreshSettings();
+      await updateSetting("writing_profile", {
+        ...draft,
+        enabled: saved.enabled,
+      });
     } catch {
       if (active.current) setError(true);
     } finally {
@@ -110,15 +126,21 @@ export const WritingProfileSettings = () => {
       description={t("settings.writingProfile.description")}
     >
       <ToggleSwitch
-        checked={draft.enabled}
-        onChange={(enabled) => setDraft((value) => ({ ...value, enabled }))}
+        checked={saved.enabled}
+        onChange={(enabled) => void toggleEnabled(enabled)}
         label={t("settings.writingProfile.enable")}
         description={t("settings.writingProfile.enableDescription")}
         descriptionMode="inline"
         grouped
-        disabled={saving}
+        disabled={saving || toggleBusy}
+        isUpdating={toggleBusy}
       />
       <div className="p-4 space-y-4">
+        {saved.enabled && !cleanupEnabled ? (
+          <p role="status" className="text-xs text-mid-gray">
+            {t("settings.writingProfile.needsCleanup")}
+          </p>
+        ) : null}
         <div className="space-y-2">
           <label
             htmlFor="writing-profile-mode"
@@ -194,16 +216,23 @@ export const WritingProfileSettings = () => {
         <p className="text-xs text-mid-gray">
           {t("settings.writingProfile.privacy")}
         </p>
-        <Button
-          onClick={() => void save()}
-          disabled={!dirty || saving || running}
-        >
-          {t(
-            saving
-              ? "settings.writingProfile.saving"
-              : "settings.writingProfile.save",
-          )}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            onClick={() => void save()}
+            disabled={!dirty || saving || running}
+          >
+            {t(
+              saving
+                ? "settings.writingProfile.saving"
+                : "settings.writingProfile.save",
+            )}
+          </Button>
+          {dirty ? (
+            <p className="text-xs text-mid-gray">
+              {t("settings.writingProfile.unsaved")}
+            </p>
+          ) : null}
+        </div>
         <div className="border-t border-mid-gray/20 pt-4 space-y-3">
           <label
             htmlFor="writing-profile-preview"
@@ -239,11 +268,6 @@ export const WritingProfileSettings = () => {
                 : "settings.writingProfile.preview",
             )}
           </Button>
-          {dirty ? (
-            <p className="text-xs text-mid-gray">
-              {t("settings.writingProfile.unsaved")}
-            </p>
-          ) : null}
           {!cleanupEnabled ? (
             <p className="text-xs text-mid-gray">
               {t("settings.writingProfile.needsCleanup")}
