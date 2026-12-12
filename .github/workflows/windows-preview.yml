@@ -61,7 +61,7 @@ jobs:
           $env:PATH = "$PWD/src-tauri/transcribe-libs;$env:PATH"
           $json = cargo test --locked --release --no-run --message-format=json --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc --lib
           if ($LASTEXITCODE -ne 0) { throw 'Windows test build failed' }
-          $exe = ($json | ConvertFrom-Json | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.kind -contains 'lib' -and $_.executable } | Select-Object -Last 1).executable
+          $exe = ($json | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} } | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -eq $true -and $_.executable } | Select-Object -Last 1).executable
           if (-not $exe) { throw 'Could not locate compiled Windows unit test executable' }
           $exeDir = Split-Path -Parent $exe
           # Windows resolves System32 before PATH; co-locate staged runtime DLLs beside the test binary.
