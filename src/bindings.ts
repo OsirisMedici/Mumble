@@ -388,7 +388,78 @@ async changeNumberFormattingEnabledSetting(enabled: boolean) : Promise<Result<nu
     return { status: "ok", data: await TAURI_INVOKE("change_number_formatting_enabled_setting", { enabled }) };
 } catch (e) {
     if(e instanceof Error) throw e;
-    else return { status: "error", error: e as any };
+    else return { status: "error", error: e  as any };
+}
+},
+async previewFormatting(text: string) : Promise<string> {
+    return await TAURI_INVOKE("preview_formatting", { text });
+},
+async getCorrectionMemory() : Promise<CorrectionMemory> {
+    return await TAURI_INVOKE("get_correction_memory");
+},
+async setCorrectionLearningEnabled(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_correction_learning_enabled", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async removeLearnedCorrection(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remove_learned_correction", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Uses the production paste and observation path, without audio or a model.
+ */
+async practiceCorrectionLearning() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("practice_correction_learning") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setWritingProfile(profile: WritingProfile) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_writing_profile", { profile }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async previewWritingProfile(text: string) : Promise<Result<WritingPreview, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("preview_writing_profile", { text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async profilePreviewMode() : Promise<boolean> {
+    return await TAURI_INVOKE("profile_preview_mode");
+},
+async setBrandDictionaryEnabled(enabled: boolean) : Promise<void> {
+    await TAURI_INVOKE("set_brand_dictionary_enabled", { enabled });
+},
+async setBrandDictionaryEntries(entries: BrandEntry[]) : Promise<Result<BrandEntry[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_brand_dictionary_entries", { entries }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async previewBrandDictionary(text: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("preview_brand_dictionary", { text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
 }
 },
 async changeEmailFormattingEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
@@ -396,11 +467,8 @@ async changeEmailFormattingEnabledSetting(enabled: boolean) : Promise<Result<nul
     return { status: "ok", data: await TAURI_INVOKE("change_email_formatting_enabled_setting", { enabled }) };
 } catch (e) {
     if(e instanceof Error) throw e;
-    else return { status: "error", error: e as any };
+    else return { status: "error", error: e  as any };
 }
-},
-async previewFormatting(text: string) : Promise<string> {
-    return await TAURI_INVOKE("preview_formatting", { text });
 },
 async changeChineseScriptSetting(script: ChineseScript) : Promise<Result<null, string>> {
     try {
@@ -935,10 +1003,8 @@ async updateRecordingRetentionPeriod(period: string) : Promise<Result<null, stri
 }
 },
 /**
- * Checks if the Mac is a laptop by detecting battery presence
- * 
- * This uses pmset to check for battery information.
- * Returns true if a battery is detected (laptop), false otherwise (desktop)
+ * Stub implementation for non-macOS platforms
+ * Always returns false since laptop detection is macOS-specific
  */
 async isLaptop() : Promise<Result<boolean, string>> {
     try {
@@ -1009,13 +1075,21 @@ whats_new_last_seen_version?: string; selected_model?: string; onboarding_comple
  * Which input channel to use on the selected microphone device.
  * None means "average all channels" (original behavior).
  */
-selected_channel?: number | null; clamshell_microphone?: string | null; selected_output_device?: string | null; translate_to_english?: boolean; selected_language?: string; overlay_position?: OverlayPosition; debug_mode?: boolean; log_level?: LogLevel; custom_words?: string[]; model_unload_timeout?: ModelUnloadTimeout; word_correction_threshold?: number; history_limit?: number; recording_retention_period?: RecordingRetentionPeriod; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; lazy_stream_close?: boolean; keyboard_implementation?: KeyboardImplementation; show_tray_icon?: boolean; paste_delay_ms?: number; paste_delay_after_ms?: number; 
+selected_channel?: number | null; clamshell_microphone?: string | null; selected_output_device?: string | null; translate_to_english?: boolean; selected_language?: string; overlay_position?: OverlayPosition; debug_mode?: boolean; log_level?: LogLevel; custom_words?: string[]; brand_dictionary_enabled?: boolean; brand_dictionary_entries?: BrandEntry[]; correction_learning_enabled?: boolean; model_unload_timeout?: ModelUnloadTimeout; word_correction_threshold?: number; history_limit?: number; recording_retention_period?: RecordingRetentionPeriod; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; writing_profile?: WritingProfile; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; lazy_stream_close?: boolean; keyboard_implementation?: KeyboardImplementation; show_tray_icon?: boolean; paste_delay_ms?: number; paste_delay_after_ms?: number; 
 /**
  * Debug-gated ("beta") receipt-sequenced paste: restore the clipboard only
  * after the target app actually reads the transcript, instead of after a
  * fixed delay. See `paste_tx`. macOS and Windows only.
  */
-reliable_paste?: boolean; typing_tool?: TypingTool; external_script_path?: string | null; filler_word_removal_enabled?: boolean; number_formatting_enabled?: boolean; email_formatting_enabled?: boolean; custom_filler_words?: string[] | null;
+reliable_paste?: boolean; typing_tool?: TypingTool; external_script_path?: string | null; filler_word_removal_enabled?: boolean; 
+/**
+ * Optional local English number-word formatting. Missing legacy values stay off.
+ */
+number_formatting_enabled?: boolean; 
+/**
+ * Optional local spoken-email formatting. Existing stores stay off.
+ */
+email_formatting_enabled?: boolean; custom_filler_words?: string[] | null; 
 /**
  * Fresh installs default from the OS locale; existing stores are migrated
  * in `apply_settings_migrations`.
@@ -1041,6 +1115,7 @@ export type AudioDevice = { index: string; name: string; is_default: boolean }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"
 export type AvailableAccelerators = { transcribe: string[]; ort: string[]; gpu_devices: GpuDeviceOption[] }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
+export type BrandEntry = { id: string; brand: string; aliases: string[]; context_words: string[]; exclude_words: string[] }
 /**
  * Script applied to Mandarin and Cantonese output. Other languages are never
  * converted.
@@ -1051,6 +1126,7 @@ export type ChineseScript =
  */
 "as_transcribed" | "simplified" | "traditional"
 export type ClipboardHandling = "dont_modify" | "copy_to_clipboard"
+export type CorrectionMemory = { supported: boolean; status: string; entries: LearnedCorrection[] }
 export type CustomSounds = { start: boolean; stop: boolean }
 export type EngineType = 
 /**
@@ -1077,6 +1153,7 @@ export type KeyboardDiagnosticReport = { secure_input_enabled: boolean; culprit_
 key_down: number; key_up: number; flags_changed: number; mouse: number; duration_ms: number }
 export type KeyboardImplementation = "tauri" | "handy_keys"
 export type LLMPrompt = { id: string; name: string; prompt: string }
+export type LearnedCorrection = { id: string; heard: string; corrected: string; before: string[]; after: string[] }
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error"
 export type ModelInfo = { id: string; name: string; description: string; filename: string; source: ModelSource; size_mb: number; is_downloaded: boolean; is_downloading: boolean; partial_size: number; is_directory: boolean; engine_type: EngineType; accuracy_score: number; speed_score: number; supports_translation: boolean; is_recommended: boolean; supported_languages: string[]; supports_language_selection: boolean; is_custom: boolean; supports_streaming: boolean; supports_language_detection: boolean }
 export type ModelLoadStatus = { is_loaded: boolean; current_model: string | null }
@@ -1213,6 +1290,9 @@ export type TranscribeAcceleratorSetting = "auto" | "cpu" | "gpu"
 export type TypingTool = "auto" | "wtype" | "kwtype" | "dotool" | "ydotool" | "xdotool"
 export type VadBackend = "silero" | "earshot"
 export type WindowsMicrophonePermissionStatus = { supported: boolean; overall_access: PermissionAccess; device_access: PermissionAccess; app_access: PermissionAccess; desktop_app_access: PermissionAccess }
+export type WritingMode = "grammar_only" | "work_message"
+export type WritingPreview = { original: string; output: string; applied: boolean }
+export type WritingProfile = { enabled: boolean; mode: WritingMode; context: string; examples: string }
 
 /** tauri-specta globals **/
 

@@ -131,6 +131,9 @@ fn reconcile_cancel_shortcut(app: &AppHandle) {
 
 /// Register a shortcut using the appropriate implementation
 pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
+    if app.state::<crate::CliArgs>().profile_settings {
+        return Ok(());
+    }
     let settings = get_settings(app);
     match settings.keyboard_implementation {
         KeyboardImplementation::Tauri => tauri_impl::register_shortcut(app, binding),
@@ -1055,6 +1058,11 @@ pub fn change_post_process_enabled_setting(app: AppHandle, enabled: bool) -> Res
     if settings.post_process_enabled == enabled {
         return Ok(());
     }
+    if app.state::<crate::CliArgs>().profile_settings {
+        settings.post_process_enabled = enabled;
+        settings::write_settings(&app, settings);
+        return Ok(());
+    }
 
     let binding = settings::get_stored_binding(&settings, "transcribe_with_post_process")?;
     if enabled {
@@ -1397,11 +1405,12 @@ pub fn change_email_formatting_enabled_setting(
 #[specta::specta]
 pub fn preview_formatting(app: AppHandle, text: String) -> String {
     let settings = settings::get_settings(&app);
-    crate::formatting::format_transcript(
+    let formatted = crate::formatting::format_transcript(
         &text,
         settings.number_formatting_enabled,
         settings.email_formatting_enabled,
-    )
+    );
+    crate::correction_memory::apply(&app, &formatted)
 }
 
 #[tauri::command]

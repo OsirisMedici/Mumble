@@ -61,7 +61,23 @@ async function fixture() {
         return;
       case "get_app_settings":
       case "get_default_settings":
-        return { theme: "system" };
+        return {
+          theme: "system",
+          correction_learning_enabled: false,
+          brand_dictionary_enabled: false,
+          brand_dictionary_entries: [],
+          writing_profile: {
+            enabled: false,
+            mode: "grammar_only",
+            context: "",
+            examples: "",
+          },
+        };
+      case "set_correction_learning_enabled":
+      case "set_brand_dictionary_enabled":
+      case "set_brand_dictionary_entries":
+      case "set_writing_profile":
+        return;
       case "check_custom_sounds":
         return { start: false, stop: false };
       case "is_update_checks_locked":
@@ -135,6 +151,74 @@ try {
   assert.equal(counts.get_app_settings, 4);
   assert.equal(counts.get_available_microphones, 1);
   assert.equal(expectedErrors.length, 0);
+
+  // An unavailable native learner must roll the opt-in switch back, including
+  // native string errors wrapped by generated bindings. Success enables it.
+  const learning = await fixture();
+  await learning.store.getState().initialize();
+  assert.equal(
+    learning.store.getState().settings?.correction_learning_enabled,
+    false,
+  );
+  learning.controls.failure = "set_correction_learning_enabled";
+  learning.controls.nativeError = true;
+  await learning.store
+    .getState()
+    .updateSetting("correction_learning_enabled", true);
+  assert.equal(
+    learning.store.getState().settings?.correction_learning_enabled,
+    false,
+  );
+  assert.equal(
+    learning.store.getState().isUpdatingKey("correction_learning_enabled"),
+    false,
+  );
+  learning.controls.failure = "";
+  await learning.store
+    .getState()
+    .updateSetting("correction_learning_enabled", true);
+  assert.equal(
+    learning.store.getState().settings?.correction_learning_enabled,
+    true,
+  );
+  assert.equal(learning.counts.set_correction_learning_enabled, 2);
+
+  // Brand dictionary and writing profile toggles persist through the store and
+  // roll back cleanly when the native command rejects an update.
+  await learning.store
+    .getState()
+    .updateSetting("brand_dictionary_enabled", true);
+  assert.equal(
+    learning.store.getState().settings?.brand_dictionary_enabled,
+    true,
+  );
+  learning.controls.failure = "set_writing_profile";
+  learning.controls.nativeError = true;
+  await learning.store.getState().updateSetting("writing_profile", {
+    enabled: true,
+    mode: "work_message",
+    context: "Mumble",
+    examples: "",
+  });
+  assert.equal(
+    learning.store.getState().settings?.writing_profile?.enabled,
+    false,
+  );
+  learning.controls.failure = "";
+  await learning.store.getState().updateSetting("writing_profile", {
+    enabled: true,
+    mode: "work_message",
+    context: "Mumble",
+    examples: "",
+  });
+  assert.equal(
+    learning.store.getState().settings?.writing_profile?.enabled,
+    true,
+  );
+  assert.equal(
+    learning.store.getState().settings?.writing_profile?.mode,
+    "work_message",
+  );
 
   // Either listener can fail before the other registration resolves. Rollback
   // must wait for and remove that late listener before permitting another init.

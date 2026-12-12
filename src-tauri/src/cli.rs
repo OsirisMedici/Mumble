@@ -4,9 +4,30 @@ use std::path::PathBuf;
 #[derive(Parser, Debug, Clone, Default)]
 #[command(name = "karen-voice", about = "Mumble - Speech to Text")]
 pub struct CliArgs {
+    /// Export the native API bindings to this path and exit without opening UI.
+    #[arg(long, value_name = "PATH")]
+    pub export_bindings: Option<PathBuf>,
+
     /// Start with the main window hidden
     #[arg(long)]
     pub start_hidden: bool,
+
+    /// Open text-only profile settings without recording or keyboard shortcuts.
+    #[arg(long)]
+    pub profile_settings: bool,
+
+    /// Preview saved writing-profile settings against text, without mic or paste.
+    #[arg(long, value_name = "TEXT")]
+    pub preview_writing_profile: Option<String>,
+    /// Preview the regular dictation output path, including an enabled profile.
+    #[arg(long, value_name = "TEXT")]
+    pub preview_dictation: Option<String>,
+    /// Exercise cleanup with an 8-second draft lead, without mic/paste/history.
+    #[arg(long, value_name = "TEXT")]
+    pub preview_live_cleanup: Option<String>,
+    /// Apply the saved brand dictionary to text without recording or a model.
+    #[arg(long, value_name = "TEXT")]
+    pub preview_brand_dictionary: Option<String>,
 
     /// Disable the system tray icon
     #[arg(long)]

@@ -113,3 +113,7 @@ For source builds and contributions, see [BUILD.md](BUILD.md) and [CONTRIBUTING.
 ## License
 
 [MIT](LICENSE). Original copyright and permission notices remain included in the source, apps and downloads.
+
+## English writing features
+
+Opt-in writing profiles, contextual brand corrections, spoken email formatting, local correction memory and cleanup during recording are described in the [writing feature guide](docs/WRITING_FEATURES.md), including provider setup and current validation limits.

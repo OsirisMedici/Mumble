@@ -55,12 +55,25 @@ jobs:
         run: cargo clippy --locked --release --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
       - name: Build Windows setup executable
         run: bun run tauri build --target x86_64-pc-windows-msvc --bundles nsis -- --locked
-      - name: Test native formatting on Windows
+      - name: Test native text and writing modules on Windows
         shell: pwsh
         run: |
           $env:PATH = "$PWD/src-tauri/transcribe-libs;$env:PATH"
-          cargo test --locked --release --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc --lib formatting
-          if ($LASTEXITCODE -ne 0) { throw 'Windows formatting tests failed' }
+          $testArgs = @('test', '--locked', '--release', '--manifest-path', 'src-tauri/Cargo.toml', '--target', 'x86_64-pc-windows-msvc', '--lib')
+          $json = cargo @testArgs --no-run --message-format=json
+          if ($LASTEXITCODE -ne 0) { throw 'Windows test build failed' }
+          $exe = ($json | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} } | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -eq $true -and $_.executable } | Select-Object -Last 1).executable
+          if (-not $exe) { throw 'Could not locate compiled Windows unit test executable' }
+          $exeDir = Split-Path -Parent $exe
+          # Windows resolves System32 before PATH; co-locate staged runtime DLLs beside the test binary.
+          Copy-Item "$PWD/src-tauri/transcribe-libs/*.dll" $exeDir -Force
+          # Cargo supplies the package working directory and native build-script search paths.
+          # Launching the .exe directly loses those paths and hides loader errors behind the first filter.
+          foreach ($suite in @('formatting', 'brand_dictionary', 'writing_profiles', 'correction_memory', 'live_cleanup')) {
+            cargo @testArgs -- $suite --format pretty --color never | Tee-Object -Variable results
+            if ($LASTEXITCODE -ne 0) { throw "Windows native tests failed for $suite (cargo exit $LASTEXITCODE)" }
+            if (-not ($results -match '^test result: ok\. [1-9][0-9]* passed')) { throw "No Windows native tests passed for $suite" }
+          }
       - name: Install and verify the packaged app
         shell: pwsh
         run: ./scripts/ci/verify-windows.ps1

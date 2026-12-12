@@ -1,3 +1,5 @@
+import { WritingProfileSettings } from "./WritingProfileSettings";
+import { BrandDictionarySettings } from "./BrandDictionarySettings";
 import React, { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { RefreshCcw } from "lucide-react";
@@ -429,6 +431,7 @@ export const PostProcessingSettings: React.FC = () => {
   const { t } = useTranslation();
   const { getSetting } = useSettings();
   const enabled = getSetting("post_process_enabled");
+  const profileEnabled = getSetting("writing_profile")?.enabled ?? false;
 
   return (
     <div className="max-w-3xl w-full mx-auto space-y-6">
@@ -450,18 +453,28 @@ export const PostProcessingSettings: React.FC = () => {
             </Alert>
             <PostProcessingSettingsApi />
           </SettingsGroup>
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">
-              {t("settings.cleanDictation.customInstructions")}
-            </summary>
-            <div className="mt-3">
-              <SettingsGroup title={t("settings.postProcessing.prompts.title")}>
-                <PostProcessingSettingsPrompts />
-              </SettingsGroup>
-            </div>
-          </details>
+          {!profileEnabled ? (
+            <details>
+              <summary className="cursor-pointer text-sm font-medium">
+                {t("settings.cleanDictation.customInstructions")}
+              </summary>
+              <div className="mt-3">
+                <SettingsGroup
+                  title={t("settings.postProcessing.prompts.title")}
+                >
+                  <PostProcessingSettingsPrompts />
+                </SettingsGroup>
+              </div>
+            </details>
+          ) : (
+            <p className="text-xs text-mid-gray">
+              {t("settings.writingProfile.replacesCustom")}
+            </p>
+          )}
         </>
       ) : null}
+      <BrandDictionarySettings />
+      <WritingProfileSettings />
     </div>
   );
 };

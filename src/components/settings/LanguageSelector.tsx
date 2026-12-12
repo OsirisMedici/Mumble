@@ -52,7 +52,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
 
   // The persisted *intent* (auto | code). What's actually used/shown is the
   // effective value resolved against the current model's capabilities.
-  const intent = getSetting("selected_language") || "auto";
+  const intent = getSetting("selected_language") || "en";
   const selectedLanguage = effectiveLanguage(
     intent,
     supportedLanguages ?? [],

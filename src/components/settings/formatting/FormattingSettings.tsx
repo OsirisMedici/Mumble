@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
+import { listen } from "@tauri-apps/api/event";
 import { useSettings } from "../../../hooks/useSettings";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
+import { CorrectionMemorySettings } from "./CorrectionMemorySettings";
 
 export const FormattingSettings = () => {
   const { t } = useTranslation();
@@ -17,6 +19,18 @@ export const FormattingSettings = () => {
   );
   const [preview, setPreview] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [memoryRevision, setMemoryRevision] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    const subscription = listen("correction-memory-changed", () => {
+      if (!cancelled) setMemoryRevision((value) => value + 1);
+    });
+    return () => {
+      cancelled = true;
+      void subscription.then((unlisten) => unlisten());
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,7 +51,14 @@ export const FormattingSettings = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [example, enabled, emailsEnabled, updating, emailsUpdating]);
+  }, [
+    example,
+    enabled,
+    emailsEnabled,
+    updating,
+    emailsUpdating,
+    memoryRevision,
+  ]);
 
   return (
     <div className="max-w-3xl w-full mx-auto space-y-6">
@@ -63,6 +84,7 @@ export const FormattingSettings = () => {
           grouped
         />
       </SettingsGroup>
+      <CorrectionMemorySettings />
       <SettingsGroup
         title={t("settings.formatting.preview.title")}
         description={t("settings.formatting.preview.description")}
